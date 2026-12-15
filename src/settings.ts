@@ -7,6 +7,8 @@ export interface CanvasPensumSettings {
 	deskPath: string;
 	excludeFolders: string;
 	requiredTag: string;
+	/** Canvases with tasks in their text cards get a card too, with their tasks listed on it. */
+	includeCanvases: boolean;
 	autoSync: boolean;
 	onComplete: "mark" | "move" | "remove";
 	growZones: boolean;
@@ -16,6 +18,8 @@ export interface CanvasPensumSettings {
 	colorByDue: boolean;
 	canvasKeys: boolean;
 	captureNote: string;
+	/** A heading like "## Tasks": new tasks go under it, and cards show only that section. Empty: top of the note. */
+	taskSection: string;
 	captureDate: boolean;
 	captureDateFormat: string;
 	writeZones: boolean;
@@ -29,6 +33,7 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	deskPath: "Pensatorium.canvas",
 	excludeFolders: "",
 	requiredTag: "",
+	includeCanvases: true,
 	autoSync: true,
 	onComplete: "move",
 	growZones: true,
@@ -37,6 +42,7 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	colorByDue: true,
 	canvasKeys: true,
 	captureNote: "Inbox.md",
+	taskSection: "",
 	captureDate: true,
 	captureDateFormat: "YYYY-MM-DD",
 	writeZones: false,
@@ -142,6 +148,17 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Canvases with tasks")
+			.setDesc("Other canvases with open tasks in their text cards get a card too, listing those tasks: tick them right on the Pensatorium. Excluded folders apply; with a tag set above, the tag must be written in one of the canvas's cards.")
+			.addToggle((t) =>
+				t.setValue(s.includeCanvases).onChange(async (v) => {
+					s.includeCanvases = v;
+					await save();
+					this.plugin.canvasesChanged();
+				}),
+			);
+
+		new Setting(containerEl)
 			.setName("When a note has no open tasks left")
 			.addDropdown((d) =>
 				d
@@ -163,6 +180,20 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 					s.captureNote = v.trim() || DEFAULT_SETTINGS.captureNote;
 					await save();
 				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Task section")
+			.setDesc("Optional, e.g. ## Tasks. New tasks go under this heading (added at the end of the note if it doesn't have it yet), so the top of the note can hold general information. On the Pensatorium, the card of a note with this heading shows only that section. Empty: tasks go at the top of the note and cards show the whole note.")
+			.addText((t) =>
+				t
+					.setPlaceholder("## Tasks")
+					.setValue(s.taskSection)
+					.onChange(async (v) => {
+						s.taskSection = v.trim();
+						await save();
+						this.plugin.sectionChanged();
+					}),
 			);
 
 		new Setting(containerEl)

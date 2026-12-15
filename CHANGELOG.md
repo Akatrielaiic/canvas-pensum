@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- **Task section.** A new setting, *Task section* (e.g. `## Tasks`, empty by default). When set, new tasks go under that heading, grouped by day as before, and a note without it gets it at the end: the top of the note stays free for general information (client, subject, links). On the Pensatorium, the card of a note with that heading shows only that section (“Note › Tasks”), so the desk shows the tasks and the note opens on its information. Cards of notes without it still show the whole note; clearing the setting brings every card back to the whole note. Cards you added by hand are left as they are.
+- **Canvases with tasks get a card too.** A canvas whose text cards have open tasks (`- [ ]`) lands in the Inbox like a note, turns green and goes to Done when its last task is ticked, and is coloured by due date (📅 / ⏳). On the Pensatorium its card shows Canvas's picture of it on top (click it to open the canvas) and its tasks below, ready to tick: the tick is written in the text card it comes from. Only text cards count: a note card's tasks belong to its note, which has its own card. Excluded folders apply; with *Only notes tagged* set, the tag must be written in one of the canvas's cards. A new setting, *Canvases with tasks* (on), turns it off.
+- The plugin now has a `styles.css`, attached to releases.
+
 ## 0.16.0
 
 - **Moves glide.** When the Pensatorium is synced, a card goes to Done, zones make room or move round the Inbox, cards and zones glide to their new place in about 0.2 s instead of jumping, with their arrows attached. Dragging is never animated. A new setting, *Animate moves* (on), turns it off; it is also off when your system asks for reduced motion. Same as Canvas Arbor 0.14.0.

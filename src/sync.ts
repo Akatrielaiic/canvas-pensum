@@ -60,6 +60,11 @@ export interface SyncOptions extends Layout {
 	stay?: Map<string, Home>;
 	/** Whether a path still exists in the vault. Cards of deleted notes are removed. */
 	exists?: (path: string) => boolean;
+	/**
+	 * The section our note cards show (e.g. "#Tasks"), for the notes that have it. Cards of other
+	 * notes, and all cards when this is not set, show the whole note.
+	 */
+	section?: { subpath: string; has: (path: string) => boolean };
 	newId?: () => string;
 }
 
@@ -194,7 +199,16 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 		result.homes = arrangeZoneMaps(data, opts, stay);
 	}
 
-	// 5. Colours: done > overdue/today > zone colour. A colour the user picked is left alone.
+	// 5. Note cards show the task section when their note has one, the whole note otherwise.
+	for (const node of ourCards()) {
+		if (!node.file.endsWith(".md")) continue;
+		const want = opts.section?.has(node.file) ? opts.section.subpath : undefined;
+		if (node.subpath === want) continue;
+		if (want) node.subpath = want;
+		else delete node.subpath;
+	}
+
+	// 6. Colours: done > overdue/today > zone colour. A colour the user picked is left alone.
 	const overdueColor = opts.overdueColor ?? "1";
 	const todayColor = opts.todayColor ?? "2";
 	const groups = groupsBySize(data);

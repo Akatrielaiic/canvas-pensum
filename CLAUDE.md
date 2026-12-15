@@ -27,7 +27,7 @@ npm run check:shared  # shared files still match Canvas Arbor's copies
 3. Commit, `git tag X.Y.Z` (no `v`), `git push origin main X.Y.Z`.
 4. The `release.yml` workflow builds and creates the GitHub release with `main.js` and `manifest.json`. Check it finished: `gh run watch`, `gh release view X.Y.Z`.
 
-There is no `styles.css`; if one is added, attach it in `release.yml` too.
+`styles.css` is attached in `release.yml`, with `main.js` and `manifest.json`.
 
 ## Architecture
 
@@ -37,8 +37,10 @@ There is no `styles.css`; if one is added, attach it in `release.yml` too.
 | `src/help.ts` | Adds rows to the canvas help modal. **Shared verbatim with Canvas Arbor.** |
 | `src/sync.ts` | Pure. `(canvas data, notes with tasks) -> new canvas data`: Inbox, Done, colours. |
 | `src/zones.ts` | Pure. Which labelled zone each note sits in (for the note property). |
-| `src/capture.ts` | Pure. Where a captured task goes inside a note. |
-| `src/scanner.ts` | Vault -> notes with open/done tasks (Tasks plugin index if present, else metadata cache). |
+| `src/capture.ts` | Pure. Where a captured task goes inside a note: top of the note, or the task section (`insertInSection`, section added at the end when missing). |
+| `src/scanner.ts` | Vault -> notes with open/done tasks (Tasks plugin index if present, else metadata cache); other canvases' text cards via `scanCanvases` (read, cached by mtime). |
+| `src/canvas-tasks.ts` | Pure. Tasks in a canvas's text cards; ticking one in a card's text or the canvas file. |
+| `src/canvas-card.ts` | A canvas's card on the Pensatorium: replaces Canvas's `canvas` embed factory (`app.embedRegistry.embedByExtension.canvas`) only when the embed's `sourcePath` is the desk, and shows Canvas's own picture plus the task list. Ticks go through the open canvas view (`node.setText`) if there is one, else `vault.process`. |
 | `src/tasks-plugin.ts` | Optional bridge to the Tasks plugin. |
 | `src/main.ts` | Commands, events, canvas reading/writing, modals. |
 | `src/settings.ts` | Settings tab. |
@@ -65,6 +67,11 @@ Pure files have no Obsidian imports and are covered by `tests/`. Put new logic t
 Not yet done, in rough order of value: verify on iPad; record the GIFs listed in `docs/media/README.md` and uncomment their lines in the README; submit to the community directory (via community.obsidian.md with the maintainer's Obsidian account; he does this himself) after a period of real use.
 
 Ideas discussed and not started: open-task counter in zone labels; "Clear Done" command; distinct look for Inbox/Done (needs a `styles.css`); several Pensatoria, each with its own filter.
+
+## Task section and canvas cards (0.17.0)
+
+- **Task section.** With `taskSection` set, `syncDesk` (step 5, option `section`) gives our `.md` cards `subpath: "#<heading text>"` when the note has that heading (metadata cache, same level), and removes it otherwise. Canvas resolves the subpath and shows only that section. Only `st-` cards; a subpath change goes through `setData` in `applyLive` (deferred while a card is edited). Unverified in Obsidian: typing in a section card, and `writeInCard` with it.
+- **Canvas cards.** See `canvas-card.ts`. Canvas re-registers its embed factory if the core plugin is turned off and on, which drops ours until Pensum reloads.
 
 ## Gliding moves (0.16.0)
 

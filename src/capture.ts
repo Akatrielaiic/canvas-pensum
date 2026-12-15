@@ -50,3 +50,51 @@ export function notePath(name: string, defaultFolder: string): string {
 	const folder = defaultFolder.replace(/^\/+|\/+$/g, "");
 	return (clean.includes("/") || !folder ? clean : `${folder}/${clean}`) + ".md";
 }
+
+/** A section heading as typed in the settings ("## Tasks"): its level and text, or null if it isn't one. */
+export function parseSection(heading: string): { level: number; text: string } | null {
+	const m = heading.trim().match(/^(#{1,6})[ \t]+(.*?)[ \t]*$/);
+	return m && m[2] ? { level: m[1].length, text: m[2] } : null;
+}
+
+/** How a card links to a note's section, as Canvas stores it: "#Tasks". */
+export const sectionSubpath = (section: { text: string }) => "#" + section.text;
+
+const sameLine = (a: string, b: string) => a.trim() === b.trim();
+
+/**
+ * Puts `line` under the note's task section (`section`, e.g. "## Tasks"), first in it. With
+ * `day` (e.g. "### [[2026-11-16]]") it goes under that day's heading, made if the section does
+ * not open with it. A note without the section gets it at the end, so whatever the note says
+ * about its subject stays at the top.
+ */
+export function insertInSection(content: string, section: string, line: string, day: string | null): string {
+	const marker = "\u0000";
+	const placed = insertAtTop(content, marker);
+	const at = placed.indexOf(marker);
+	const head = placed.slice(0, at);
+	const body = placed.slice(at + marker.length + 1);
+	const lines = body.split("\n");
+	let fence = false;
+	const index = lines.findIndex((l) => {
+		if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+		return !fence && sameLine(l, section);
+	});
+	if (index < 0) {
+		// The section goes at the end: the note keeps its general information at the top.
+		const block = [section.trim(), ...(day ? [day] : []), line].join("\n") + "\n";
+		const before = (head + body).replace(/\s*$/, "");
+		return before ? before + "\n\n" + block : block;
+	}
+	// The first line with something on it, after the section's heading.
+	let next = index + 1;
+	while (next < lines.length && !lines[next].trim()) next++;
+	if (day && next < lines.length && sameLine(lines[next], day)) lines.splice(next + 1, 0, line);
+	else {
+		const block = day ? [day, line] : [line];
+		// Above an older day, or the next section: a blank line between them.
+		if (next < lines.length && /^#{1,6}\s/.test(lines[next])) block.push("");
+		lines.splice(index + 1, next - index - 1, ...block);
+	}
+	return head + lines.join("\n");
+}

@@ -2,6 +2,7 @@ import { type App, TFile, getAllTags } from "obsidian";
 import type { CanvasPensumSettings } from "./settings.ts";
 import type { TaskNote } from "./sync.ts";
 import { getTasksPlugin, tasksReady } from "./tasks-plugin.ts";
+import { type CanvasTask, canvasHasTag, canvasTasks, countTasks } from "./canvas-tasks.ts";
 
 const DONE_MARKS = new Set(["x", "X", "-"]);
 
@@ -11,15 +12,23 @@ const DONE_MARKS = new Set(["x", "X", "-"]);
  * With Tasks installed we use its index, so its global filter, custom statuses and dates apply.
  * Otherwise we read Obsidian's metadata cache. Either way there is no file I/O.
  */
-export function scanVault(app: App, settings: CanvasPensumSettings): TaskNote[] | null {
-	const excluded = settings.excludeFolders
+function excludedFolders(settings: CanvasPensumSettings): string[] {
+	return settings.excludeFolders
 		.split("\n")
 		.map((f) => f.trim().replace(/^\/+|\/+$/g, ""))
 		.filter(Boolean);
-	const tag = settings.requiredTag.trim().replace(/^#?/, "#").toLowerCase();
+}
+
+const inFolders = (path: string, folders: string[]) => folders.some((f) => path === f || path.startsWith(f + "/"));
+
+const requiredTag = (settings: CanvasPensumSettings) => settings.requiredTag.trim().replace(/^#?/, "#").toLowerCase();
+
+export function scanVault(app: App, settings: CanvasPensumSettings): TaskNote[] | null {
+	const excluded = excludedFolders(settings);
+	const tag = requiredTag(settings);
 
 	const allowed = (file: TFile) => {
-		if (excluded.some((f) => file.path === f || file.path.startsWith(f + "/"))) return false;
+		if (inFolders(file.path, excluded)) return false;
 		const cache = app.metadataCache.getFileCache(file);
 		if (cache?.frontmatter?.pensum === false) return false; // per-note opt-out
 		if (tag !== "#" && !(cache && getAllTags(cache)?.some((t) => t.toLowerCase() === tag))) return false;
@@ -64,5 +73,35 @@ export function scanVault(app: App, settings: CanvasPensumSettings): TaskNote[] 
 		}
 		if (open + done > 0) notes.push({ path: file.path, open, done });
 	}
+	return notes;
+}
+
+/** What was read from each canvas, by modification time, so an unchanged canvas is not read again. */
+export type CanvasCache = Map<string, { mtime: number; tasks: CanvasTask[]; tagged: boolean; tag: string }>;
+
+/**
+ * Lists the canvases whose text cards have tasks, the Pensatorium itself excepted. A canvas is
+ * read only when it changed since the last scan. The required tag, if any, must be written in
+ * one of its text cards.
+ */
+export async function scanCanvases(app: App, settings: CanvasPensumSettings, deskPath: string, cache: CanvasCache): Promise<TaskNote[]> {
+	const excluded = excludedFolders(settings);
+	const tag = requiredTag(settings);
+	const notes: TaskNote[] = [];
+	const seen = new Set<string>();
+	for (const file of app.vault.getFiles()) {
+		if (file.extension !== "canvas" || file.path === deskPath || inFolders(file.path, excluded)) continue;
+		seen.add(file.path);
+		let entry = cache.get(file.path);
+		if (!entry || entry.mtime !== file.stat.mtime || entry.tag !== tag) {
+			const raw = await app.vault.cachedRead(file);
+			entry = { mtime: file.stat.mtime, tasks: canvasTasks(raw), tagged: tag === "#" || canvasHasTag(raw, tag), tag };
+			cache.set(file.path, entry);
+		}
+		if (!entry.tagged) continue;
+		const count = countTasks(entry.tasks);
+		if (count.open + count.done > 0) notes.push({ path: file.path, ...count });
+	}
+	for (const path of [...cache.keys()]) if (!seen.has(path)) cache.delete(path);
 	return notes;
 }

@@ -32,6 +32,31 @@ Every note that has open tasks (`- [ ]`) lands as a card on one infinite canvas,
 - **Add task** writes to one fixed capture note (`Inbox.md` by default), for things to sort later.
 - Or write `- [ ]` straight in a card: cards are the notes themselves.
 
+### A section for tasks
+
+Set *Task section* in the settings (e.g. `## Tasks`) to keep a note's tasks in one section and the rest of the note for general information:
+
+```markdown
+---
+client: Rossi Srl
+---
+# Rossi Srl
+
+What the note is about, contacts, agreements…
+
+## Tasks
+### [[2026-12-15]]
+- [ ] Send the F24
+```
+
+New tasks go under that heading, grouped by day; a note without it gets it at the end. On the Pensatorium, the card of a note with that heading shows only the section, so the desk shows tasks and the note keeps its information on top. Tasks written outside the section still count, but the card doesn't show them.
+
+### Tasks in other canvases
+
+A canvas whose text cards have open tasks gets a card too, and lands in the Inbox like a note. The card shows the canvas's picture on top (click it to open the canvas) and its tasks below: tick them right there, and the tick is written in the text card they come from. When none are left open, the card turns green and goes to Done.
+
+Only the canvas's text cards count: a note card on it has its own card on the Pensatorium already. Turn it off with *Canvases with tasks* in the settings.
+
 <!-- GIF (uncomment when recorded): ![Add task to a note: pick the note, the cursor lands in its card](docs/media/add-task.gif) -->
 
 ### Keys

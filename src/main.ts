@@ -21,11 +21,12 @@ import {
 	setTooltip,
 } from "obsidian";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
-import { insertAtTop, insertUnderHeading, notePath } from "./capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, sectionSubpath } from "./capture.ts";
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
-import { scanVault } from "./scanner.ts";
+import { type CanvasCache, scanCanvases, scanVault } from "./scanner.ts";
+import { installCanvasCards } from "./canvas-card.ts";
 import { DEFAULT_SETTINGS, type CanvasPensumSettings, CanvasPensumSettingTab } from "./settings.ts";
-import { DONE_ID, INBOX_ID, type Home, type Layout, type SyncResult, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, subtrees, syncDesk, zonesOrbitInbox } from "./sync.ts";
+import { DONE_ID, INBOX_ID, type Home, type Layout, type SyncOptions, type SyncResult, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, subtrees, syncDesk, zonesOrbitInbox } from "./sync.ts";
 import { TASKS_CACHE_EVENT, getTasksPlugin } from "./tasks-plugin.ts";
 import { type GlideNode, glide, motionHooks, settle } from "./motion.ts";
 import { computeZones } from "./zones.ts";
@@ -83,6 +84,8 @@ interface LiveNode {
 	child?: { editor?: Editor; text?: string } | null;
 	moveAndResize?(rect: { x: number; y: number; width: number; height: number }): void;
 	setColor?(color: string): void;
+	/** Drops the card's content; render() makes it again. */
+	unloadChild?(): void;
 	/** Groups: open the label for typing (once the node is attached and rendered). */
 	focusLabel?(): void;
 	labelEl?: HTMLElement;
@@ -159,6 +162,8 @@ export default class CanvasPensumPlugin extends Plugin {
 	private homes?: Map<string, Home>;
 	/** Re-run the sync shortly (the desk changed, or an update had to wait). */
 	private syncSoon = debounce(() => this.sync(false), 1000, true);
+	/** Tasks read from other canvases, by modification time. */
+	private canvasCache: CanvasCache = new Map();
 
 	async onload() {
 		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
@@ -241,6 +246,18 @@ export default class CanvasPensumPlugin extends Plugin {
 		// Wait for the layout: before that, the cache fires "changed" for every file in the vault.
 		this.app.workspace.onLayoutReady(() => {
 			this.addCanvasButton();
+			// Canvases on the Pensatorium show their tasks below their picture.
+			const restore = installCanvasCards(this.app, {
+				wants: (sourcePath) => this.settings.includeCanvases && sourcePath === this.deskPath(),
+				liveCanvas: (path) => this.liveCanvas(path),
+			});
+			if (restore) {
+				this.redrawCanvasCards();
+				this.register(() => {
+					restore();
+					this.redrawCanvasCards();
+				});
+			}
 			this.registerEvent(this.app.metadataCache.on("changed", autoSync));
 			this.registerEvent(this.app.vault.on("delete", autoSync));
 			// The Tasks plugin re-indexes slightly after the metadata cache; follow its own signal too.
@@ -253,9 +270,50 @@ export default class CanvasPensumPlugin extends Plugin {
 				this.app.vault.on("modify", (file) => {
 					// A card was dragged or resized, a zone recoloured: re-apply the zone rules.
 					if (file.path === this.deskPath()) this.syncSoon();
+					// Another canvas: its text cards may have gained or closed a task.
+					else if (file instanceof TFile && file.extension === "canvas" && this.settings.includeCanvases) autoSync();
+				}),
+			);
+			this.registerEvent(
+				this.app.vault.on("rename", (file) => {
+					if (file instanceof TFile && file.extension === "canvas" && this.settings.includeCanvases) autoSync();
 				}),
 			);
 		});
+	}
+
+	/** The canvases setting changed: redraw their cards and add or drop them. */
+	canvasesChanged() {
+		this.redrawCanvasCards();
+		void this.sync(false);
+	}
+
+	/** The task section setting changed: cards follow it at the next sync. */
+	sectionChanged() {
+		this.syncSoon();
+	}
+
+	/** The task section, when set: how cards link to it, and which notes have it. */
+	private taskSection(): SyncOptions["section"] {
+		const section = parseSection(this.settings.taskSection);
+		if (!section) return undefined;
+		return {
+			subpath: sectionSubpath(section),
+			has: (path) => {
+				const file = this.app.vault.getAbstractFileByPath(path);
+				const headings = file instanceof TFile ? this.app.metadataCache.getFileCache(file)?.headings : undefined;
+				return !!headings?.some((h) => h.level === section.level && h.heading.trim() === section.text);
+			},
+		};
+	}
+
+	/** Makes Canvas draw the canvas cards on the Pensatorium again (ours or its own, as the setting says). */
+	private redrawCanvasCards() {
+		for (const node of this.liveCanvas(this.deskPath())?.nodes?.values() ?? []) {
+			if (node.file?.extension !== "canvas" || !node.unloadChild || !node.render) continue;
+			node.unloadChild();
+			node.render();
+		}
 	}
 
 	/**
@@ -571,6 +629,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			if (manual) new Notice("Pensatorium: the Tasks plugin is still indexing, cards will appear in a moment.");
 			return desk;
 		}
+		if (this.settings.includeCanvases) notes.push(...(await scanCanvases(this.app, this.settings, desk.path, this.canvasCache)));
 		for (const [path, until] of this.capturing) {
 			const note = notes.find((n) => n.path === path);
 			if ((note && note.open > 0) || Date.now() > until) this.capturing.delete(path);
@@ -590,6 +649,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				doneColor: "4",
 				today: this.settings.colorByDue && getTasksPlugin(this.app) ? moment().format("YYYY-MM-DD") : undefined,
 				exists: (p) => this.app.vault.getAbstractFileByPath(p) instanceof TFile,
+				section: this.taskSection(),
 			});
 
 		let result: SyncResult | undefined;
@@ -744,7 +804,9 @@ export default class CanvasPensumPlugin extends Plugin {
 			const line = onDesk ? "- [ ] " : await promptTaskLine(this.app, `Task for ${name}`);
 			if (!line) return;
 			const heading = this.settings.captureDate ? `### [[${moment().format(this.settings.captureDateFormat || "YYYY-MM-DD")}]]` : null;
-			const place = (text: string) => (heading ? insertUnderHeading(text, heading, line) : insertAtTop(text, line));
+			const section = parseSection(this.settings.taskSection) ? this.settings.taskSection : null;
+			const place = (text: string) =>
+				section ? insertInSection(text, section, line, heading) : heading ? insertUnderHeading(text, heading, line) : insertAtTop(text, line);
 
 			let file = typeof pick === "string" ? null : pick;
 			if (typeof pick === "string") {
