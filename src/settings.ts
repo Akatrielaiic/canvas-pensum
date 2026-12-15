@@ -9,6 +9,7 @@ export interface CanvasPensumSettings {
 	requiredTag: string;
 	/** Canvases with tasks in their text cards get a card too, with their tasks listed on it. */
 	includeCanvases: boolean;
+	canvasPreview: boolean;
 	autoSync: boolean;
 	onComplete: "mark" | "move" | "remove";
 	growZones: boolean;
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	excludeFolders: "",
 	requiredTag: "",
 	includeCanvases: true,
+	canvasPreview: true,
 	autoSync: true,
 	onComplete: "move",
 	growZones: true,
@@ -155,6 +157,17 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 					s.includeCanvases = v;
 					await save();
 					this.plugin.canvasesChanged();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Canvas picture")
+			.setDesc("A canvas's card shows Canvas's small picture of it between its name and its tasks. Turn it off to keep just the name and the tasks.")
+			.addToggle((t) =>
+				t.setValue(s.canvasPreview).onChange(async (v) => {
+					s.canvasPreview = v;
+					await save();
+					this.plugin.canvasPreviewChanged();
 				}),
 			);
 

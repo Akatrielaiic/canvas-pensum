@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.2
+
+- A canvas's card on the Pensatorium has the canvas's name as its title, drawn like the title of a note's card: click it to open the canvas. The picture below it is smaller.
+- A new setting, *Canvas picture* (on), hides Canvas's picture of the canvas, so the card shows just the name and the tasks.
+
 ## 0.17.1
 
 - *Task section* is `## Tasks` by default (it can still be changed, or emptied to put tasks at the top of the note). If you changed any setting in 0.17.0, the empty value was saved with it: set the section once in the settings.

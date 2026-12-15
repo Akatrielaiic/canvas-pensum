@@ -260,6 +260,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			// Canvases on the Pensatorium show their tasks below their picture.
 			const restore = installCanvasCards(this.app, {
 				wants: (sourcePath) => this.settings.includeCanvases && sourcePath === this.deskPath(),
+				preview: () => this.settings.canvasPreview,
 				liveCanvas: (path) => this.liveCanvas(path),
 			});
 			this.watchDesk();
@@ -295,6 +296,10 @@ export default class CanvasPensumPlugin extends Plugin {
 	}
 
 	/** The canvases setting changed: redraw their cards and add or drop them. */
+	canvasPreviewChanged() {
+		this.redrawCanvasCards();
+	}
+
 	canvasesChanged() {
 		this.redrawCanvasCards();
 		void this.sync(false);

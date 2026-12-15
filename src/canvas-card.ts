@@ -35,6 +35,8 @@ interface LiveTextNode {
 export interface CanvasCardHost {
 	/** Whether an embed shown on this canvas (by path) should be our card. */
 	wants(sourcePath: string): boolean;
+	/** Whether the card shows Canvas's picture of the canvas. */
+	preview(): boolean;
 	/** The open canvas view of a path, if any. */
 	liveCanvas(path: string): { nodes?: Map<string, unknown>; requestSave(): void } | null;
 }
@@ -59,6 +61,7 @@ export function installCanvasCards(app: App, host: CanvasCardHost): (() => void)
 
 class CanvasCard extends Component {
 	private containerEl: HTMLElement;
+	private titleEl: HTMLElement;
 	private previewEl: HTMLElement;
 	private listEl: HTMLElement;
 	private preview: Embed | null = null;
@@ -78,17 +81,26 @@ class CanvasCard extends Component {
 		super();
 		this.containerEl = ctx.containerEl;
 		this.containerEl.addClass("pensum-canvas-card");
+		this.titleEl = this.containerEl.createDiv({ cls: "pensum-canvas-title", text: file.basename });
 		this.previewEl = this.containerEl.createDiv("pensum-canvas-preview");
 		this.listEl = this.containerEl.createDiv("pensum-canvas-tasks");
 	}
 
 	onload() {
-		// Canvas's own picture of the canvas; a click on it opens the canvas.
-		try {
-			this.preview = this.addChild(this.original({ ...this.ctx, containerEl: this.previewEl }, this.file, this.subpath));
-		} catch (e) {
-			console.error("Canvas Pensum", e);
-			this.previewEl.remove();
+		// The canvas's name, as a title: a click opens the canvas.
+		this.registerDomEvent(this.titleEl, "click", (evt) => {
+			evt.stopPropagation();
+			void this.app.workspace.openLinkText(this.file.path, this.ctx.sourcePath, evt.ctrlKey || evt.metaKey);
+		});
+		// Canvas's own picture of the canvas, if wanted; a click on it opens the canvas too.
+		if (!this.host.preview()) this.previewEl.remove();
+		else {
+			try {
+				this.preview = this.addChild(this.original({ ...this.ctx, containerEl: this.previewEl }, this.file, this.subpath));
+			} catch (e) {
+				console.error("Canvas Pensum", e);
+				this.previewEl.remove();
+			}
 		}
 		this.registerEvent(
 			this.app.vault.on("modify", (f) => {

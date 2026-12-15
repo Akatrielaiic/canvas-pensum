@@ -5,11 +5,34 @@
 	overflow: hidden;
 }
 
-.pensum-canvas-card > .pensum-canvas-preview {
-	flex: 0 0 35%;
-	min-height: 60px;
+/* The canvas's name, drawn like the title of a note's card; a click opens the canvas. */
+.pensum-canvas-card > .pensum-canvas-title {
+	flex: 0 0 auto;
+	padding: var(--size-4-3) var(--size-4-4) var(--size-4-1);
+	font-family: var(--inline-title-font);
+	font-size: var(--inline-title-size);
+	font-weight: var(--inline-title-weight);
+	font-style: var(--inline-title-style);
+	font-variant: var(--inline-title-variant);
+	line-height: var(--inline-title-line-height);
+	letter-spacing: -0.015em;
+	color: var(--inline-title-color);
 	cursor: pointer;
-	border-bottom: 1px solid var(--background-modifier-border);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pensum-canvas-card > .pensum-canvas-title:hover {
+	color: var(--text-accent);
+}
+
+.pensum-canvas-card > .pensum-canvas-preview {
+	flex: 0 0 25%;
+	min-height: 48px;
+	max-height: 120px;
+	cursor: pointer;
+	border-block: 1px solid var(--background-modifier-border);
 	overflow: hidden;
 }
 

@@ -54,9 +54,9 @@ New tasks go under that heading, grouped by day; a note without it gets it at th
 
 ### Tasks in other canvases
 
-A canvas whose text cards have open tasks gets a card too, and lands in the Inbox like a note. The card shows the canvas's picture on top (click it to open the canvas) and its tasks below: tick them right there, and the tick is written in the text card they come from. When none are left open, the card turns green and goes to Done.
+A canvas whose text cards have open tasks gets a card too, and lands in the Inbox like a note. The card shows the canvas's name as its title (click it to open the canvas), Canvas's small picture of it, and its tasks below: tick them right there, and the tick is written in the text card they come from. When none are left open, the card turns green and goes to Done.
 
-Only the canvas's text cards count: a note card on it has its own card on the Pensatorium already. Turn it off with *Canvases with tasks* in the settings.
+Only the canvas's text cards count: a note card on it has its own card on the Pensatorium already. Turn it off with *Canvases with tasks* in the settings; *Canvas picture* hides the picture and keeps just the name and the tasks.
 
 <!-- GIF (uncomment when recorded): ![Add task to a note: pick the note, the cursor lands in its card](docs/media/add-task.gif) -->
 
