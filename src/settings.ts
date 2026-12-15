@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	colorByDue: true,
 	canvasKeys: true,
 	captureNote: "Inbox.md",
-	taskSection: "",
+	taskSection: "## Tasks",
 	captureDate: true,
 	captureDateFormat: "YYYY-MM-DD",
 	writeZones: false,
@@ -184,7 +184,7 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Task section")
-			.setDesc("Optional, e.g. ## Tasks. New tasks go under this heading (added at the end of the note if it doesn't have it yet), so the top of the note can hold general information. On the Pensatorium, the card of a note with this heading shows only that section. Empty: tasks go at the top of the note and cards show the whole note.")
+			.setDesc("A heading, ## Tasks by default. New tasks go under this heading (added at the end of the note if it doesn't have it yet), so the top of the note can hold general information. On the Pensatorium, the card of a note with this heading shows only that section. Empty: tasks go at the top of the note and cards show the whole note.")
 			.addText((t) =>
 				t
 					.setPlaceholder("## Tasks")

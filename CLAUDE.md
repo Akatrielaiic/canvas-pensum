@@ -70,7 +70,7 @@ Ideas discussed and not started: open-task counter in zone labels; "Clear Done" 
 
 ## Task section and canvas cards (0.17.0)
 
-- **Task section.** With `taskSection` set, `syncDesk` (step 5, option `section`) gives our `.md` cards `subpath: "#<heading text>"` when the note has that heading (metadata cache, same level), and removes it otherwise. Canvas resolves the subpath and shows only that section. Only `st-` cards; a subpath change goes through `setData` in `applyLive` (deferred while a card is edited). Unverified in Obsidian: typing in a section card, and `writeInCard` with it.
+- **Task section.** With `taskSection` set, `syncDesk` (step 5, option `section`) gives our `.md` cards `subpath: "#<heading text>"` when the note has that heading (metadata cache, same level), and removes it otherwise. Canvas resolves the subpath and shows only that section. Only `st-` cards; a subpath change goes through `setData` in `applyLive` (deferred while a card is edited). Unverified in Obsidian: typing in a section card, and `writeInCard` with it. Section cards get the note name as title: `markSectionCards` sets `--pensum-title` and `data-pensum-section` on the node's `contentEl` (kept across child reloads), `styles.css` draws it with the inline-title variables and hides `.el-hN` of the section level; a MutationObserver on the desk (`watchDesk`) marks cards Canvas draws later.
 - **Canvas cards.** See `canvas-card.ts`. Canvas re-registers its embed factory if the core plugin is turned off and on, which drops ours until Pensum reloads.
 
 ## Gliding moves (0.16.0)

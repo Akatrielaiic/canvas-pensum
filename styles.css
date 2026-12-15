@@ -32,3 +32,28 @@
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 }
+
+/* A note card showing only the task section: the note's name as its title, as Canvas draws it
+   for a card showing the whole note, in place of the section's heading. */
+.canvas-node-content[data-pensum-section] .markdown-preview-sizer::before {
+	content: var(--pensum-title);
+	display: block;
+	font-family: var(--inline-title-font);
+	font-size: var(--inline-title-size);
+	font-weight: var(--inline-title-weight);
+	font-style: var(--inline-title-style);
+	font-variant: var(--inline-title-variant);
+	line-height: var(--inline-title-line-height);
+	letter-spacing: -0.015em;
+	color: var(--inline-title-color);
+	margin-block-end: var(--inline-title-margin-bottom);
+}
+
+.canvas-node-content[data-pensum-section="1"] .el-h1,
+.canvas-node-content[data-pensum-section="2"] .el-h2,
+.canvas-node-content[data-pensum-section="3"] .el-h3,
+.canvas-node-content[data-pensum-section="4"] .el-h4,
+.canvas-node-content[data-pensum-section="5"] .el-h5,
+.canvas-node-content[data-pensum-section="6"] .el-h6 {
+	display: none;
+}

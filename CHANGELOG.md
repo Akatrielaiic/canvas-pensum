@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1
+
+- *Task section* is `## Tasks` by default (it can still be changed, or emptied to put tasks at the top of the note). If you changed any setting in 0.17.0, the empty value was saved with it: set the section once in the settings.
+- A card that shows the task section has the note's name as its title, drawn like the title of a card showing the whole note, instead of the section's heading.
+
 ## 0.17.0
 
 - **Task section.** A new setting, *Task section* (e.g. `## Tasks`, empty by default). When set, new tasks go under that heading, grouped by day as before, and a note without it gets it at the end: the top of the note stays free for general information (client, subject, links). On the Pensatorium, the card of a note with that heading shows only that section (“Note › Tasks”), so the desk shows the tasks and the note opens on its information. Cards of notes without it still show the whole note; clearing the setting brings every card back to the whole note. Cards you added by hand are left as they are.

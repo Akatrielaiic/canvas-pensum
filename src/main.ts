@@ -86,6 +86,9 @@ interface LiveNode {
 	setColor?(color: string): void;
 	/** Drops the card's content; render() makes it again. */
 	unloadChild?(): void;
+	/** File cards: the section shown ("#Tasks"), and where the content is drawn. */
+	subpath?: string;
+	contentEl?: HTMLElement;
 	/** Groups: open the label for typing (once the node is attached and rendered). */
 	focusLabel?(): void;
 	labelEl?: HTMLElement;
@@ -164,6 +167,8 @@ export default class CanvasPensumPlugin extends Plugin {
 	private syncSoon = debounce(() => this.sync(false), 1000, true);
 	/** Tasks read from other canvases, by modification time. */
 	private canvasCache: CanvasCache = new Map();
+	/** Pensatorium views already watched for cards being drawn (see `watchDesk`). */
+	private watched = new WeakSet<HTMLElement>();
 
 	async onload() {
 		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
@@ -239,7 +244,13 @@ export default class CanvasPensumPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on("window-open", (_w, win) => watchHelp(win)));
 
 		// A button for it among the canvas controls, on the Pensatorium only.
-		this.registerEvent(this.app.workspace.on("layout-change", () => this.addCanvasButton()));
+		this.registerEvent(
+			this.app.workspace.on("layout-change", () => {
+				this.addCanvasButton();
+				this.watchDesk();
+			}),
+		);
+		this.register(() => this.markSectionCards(true));
 		this.register(() => activeDocument.querySelectorAll(".pensum-controls").forEach((el) => el.remove()));
 		this.register(() => this.releaseCanvasKeys());
 
@@ -251,6 +262,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				wants: (sourcePath) => this.settings.includeCanvases && sourcePath === this.deskPath(),
 				liveCanvas: (path) => this.liveCanvas(path),
 			});
+			this.watchDesk();
 			if (restore) {
 				this.redrawCanvasCards();
 				this.register(() => {
@@ -305,6 +317,50 @@ export default class CanvasPensumPlugin extends Plugin {
 				return !!headings?.some((h) => h.level === section.level && h.heading.trim() === section.text);
 			},
 		};
+	}
+
+	/**
+	 * A card that shows the task section would open with the section's heading, not the note's
+	 * name: it gets the note's name as its title instead (styles.css), drawn like the title of
+	 * a card that shows the whole note, and the section's heading is hidden.
+	 */
+	private markSectionCards(clear = false) {
+		const nodes = this.liveCanvas(this.deskPath())?.nodes;
+		if (!nodes) return;
+		const section = clear ? null : parseSection(this.settings.taskSection);
+		const subpath = section ? sectionSubpath(section) : null;
+		for (const node of nodes.values()) {
+			const el = node.contentEl;
+			if (!el) continue;
+			if (section && node.file?.extension === "md" && node.subpath === subpath) {
+				const title = JSON.stringify(node.file.basename);
+				if (el.style.getPropertyValue("--pensum-title") !== title) el.style.setProperty("--pensum-title", title);
+				if (el.getAttribute("data-pensum-section") !== String(section.level)) el.setAttribute("data-pensum-section", String(section.level));
+			} else if (el.hasAttribute("data-pensum-section")) {
+				el.removeAttribute("data-pensum-section");
+				el.style.removeProperty("--pensum-title");
+			}
+		}
+	}
+
+	/** Canvas draws cards as they come into view: mark the new ones as they appear. */
+	private watchDesk() {
+		const el = this.liveCanvas(this.deskPath())?.wrapperEl;
+		if (el && !this.watched.has(el)) {
+			this.watched.add(el);
+			let queued = false;
+			const observer = new MutationObserver(() => {
+				if (queued) return;
+				queued = true;
+				window.requestAnimationFrame(() => {
+					queued = false;
+					this.markSectionCards();
+				});
+			});
+			observer.observe(el, { childList: true, subtree: true });
+			this.register(() => observer.disconnect());
+		}
+		this.markSectionCards();
 	}
 
 	/** Makes Canvas draw the canvas cards on the Pensatorium again (ours or its own, as the setting says). */
@@ -660,6 +716,7 @@ export default class CanvasPensumPlugin extends Plugin {
 		if (!result) return desk;
 		if (result.homes) this.homes = result.homes;
 
+		this.watchDesk();
 		if (this.settings.writeZones) await this.writeZones(result.data);
 		if (manual) {
 			const { added, completed, removed } = result;

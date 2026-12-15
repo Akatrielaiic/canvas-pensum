@@ -21,9 +21,10 @@ Every note that has open tasks (`- [ ]`) lands as a card on one infinite canvas,
 ### Adding tasks
 
 - **Add task to this note** in a card's menu does the same for that card's note, without asking which.
-- **Add task to a note** (**Cmd/Ctrl+Shift+A** on any canvas, or the button among the canvas controls on the right of the Pensatorium) asks which note, with search. Type a name that doesn't exist and press Enter to create the note. With one card selected, its note is the first suggestion. On the Pensatorium, the empty task is written, the view zooms to the note's card (like *Zoom to selection*) and the cursor lands on the task inside it, so you type it in the note itself, with the Tasks plugin's suggestions. Anywhere else, you type the task in a one-line box and press Enter, without leaving what you were doing. Either way it goes at the top of the note, below the properties and the title, under a heading that links to the day:
+- **Add task to a note** (**Cmd/Ctrl+Shift+A** on any canvas, or the button among the canvas controls on the right of the Pensatorium) asks which note, with search. Type a name that doesn't exist and press Enter to create the note. With one card selected, its note is the first suggestion. On the Pensatorium, the empty task is written, the view zooms to the note's card (like *Zoom to selection*) and the cursor lands on the task inside it, so you type it in the note itself, with the Tasks plugin's suggestions. Anywhere else, you type the task in a one-line box and press Enter, without leaving what you were doing. Either way it goes in the note's task section (`## Tasks`, see [A section for tasks](#a-section-for-tasks)), under a heading that links to the day:
 
   ```markdown
+  ## Tasks
   ### [[2026-11-16]]
   - [ ] Call back
   ```
@@ -34,7 +35,7 @@ Every note that has open tasks (`- [ ]`) lands as a card on one infinite canvas,
 
 ### A section for tasks
 
-Set *Task section* in the settings (e.g. `## Tasks`) to keep a note's tasks in one section and the rest of the note for general information:
+*Task section* in the settings (`## Tasks` by default) keeps a note's tasks in one section and the rest of the note for general information:
 
 ```markdown
 ---
@@ -49,7 +50,7 @@ What the note is about, contacts, agreements…
 - [ ] Send the F24
 ```
 
-New tasks go under that heading, grouped by day; a note without it gets it at the end. On the Pensatorium, the card of a note with that heading shows only the section, so the desk shows tasks and the note keeps its information on top. Tasks written outside the section still count, but the card doesn't show them.
+New tasks go under that heading, grouped by day; a note without it gets it at the end. On the Pensatorium, the card of a note with that heading shows only the section, under the note's name, so the desk shows tasks and the note keeps its information on top. Tasks written outside the section still count, but the card doesn't show them. Empty the setting to put tasks at the top of the note and show whole notes, as before.
 
 ### Tasks in other canvases
 
