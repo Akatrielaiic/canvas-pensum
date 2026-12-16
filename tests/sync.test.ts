@@ -1,24 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CanvasData } from "../src/canvas.ts";
-import { DONE_ID, INBOX_ID, type SyncOptions, addMapZone, addZone, linkZonesTo, moveToZone, syncDesk, tidyZones, zonesOrbitInbox } from "../src/sync.ts";
+import { DONE_ID, INBOX_ID, addMapZone, addZone, linkZonesTo, moveToZone, syncDesk, zonesOrbitInbox } from "../src/sync.ts";
 import { centreInside, computeZones } from "../src/zones.ts";
-
-let n = 0;
-const opts: SyncOptions = {
-	cardWidth: 400,
-	cardHeight: 400,
-	gap: 40,
-	columns: 2,
-	inboxLabel: "Inbox",
-	onComplete: "mark",
-	doneColor: "4",
-	newId: () => `st-${n++}`,
-};
-const empty = (): CanvasData => ({ nodes: [], edges: [] });
-const note = (path: string, open = 1, done = 0) => ({ path, open, done });
-const overlap = (a: any, b: any) =>
-	a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+import { contains, empty, grow, move, noOverlaps, note, opts, overlap } from "./helpers.ts";
 
 test("first sync creates the inbox and one card per note with open tasks", () => {
 	const r = syncDesk(empty(), [note("a.md"), note("b.md"), note("c.md"), note("d.md", 0, 3)], opts);
@@ -26,12 +11,8 @@ test("first sync creates the inbox and one card per note with open tasks", () =>
 	const [inbox, ...cards] = r.data.nodes;
 	assert.equal(inbox.id, INBOX_ID);
 	assert.equal(cards.length, 3);
-	for (const c of cards) {
-		assert.ok(c.x >= inbox.x && c.x + c.width <= inbox.x + inbox.width, "card inside inbox (x)");
-		assert.ok(c.y >= inbox.y && c.y + c.height <= inbox.y + inbox.height, "card inside inbox (y)");
-	}
-	for (let i = 0; i < cards.length; i++)
-		for (let j = i + 1; j < cards.length; j++) assert.ok(!overlap(cards[i], cards[j]), "no overlap");
+	assert.ok(cards.every((c) => contains(inbox, c)), "cards inside the Inbox");
+	noOverlaps(cards);
 });
 
 test("a second sync with nothing new changes nothing", () => {
@@ -129,7 +110,6 @@ test("due dates colour our cards, but never override a colour the user picked", 
 });
 
 test("move mode files finished cards in the Done zone and brings reopened ones back", () => {
-	const move = { ...opts, onComplete: "move" as const };
 	const first = syncDesk(empty(), [note("a.md"), note("b.md")], move);
 	assert.equal(first.data.nodes.find((x) => x.id === DONE_ID), undefined, "no Done zone until needed");
 
@@ -212,8 +192,7 @@ test("move to zone places cards in free slots and grows the zone", () => {
 		assert.ok(centreInside(c, z));
 		assert.ok(c.y + c.height <= z.y + z.height && c.x + c.width <= z.x + z.width, "zone grew to fit");
 	}
-	for (let i = 0; i < cards.length; i++)
-		for (let j = i + 1; j < cards.length; j++) assert.ok(!overlap(cards[i], cards[j]));
+	noOverlaps(cards);
 	assert.equal(moveToZone(moved, ids, "z", opts), null, "already there: nothing to do");
 	assert.equal(moveToZone(moved, ids, "missing", opts), null);
 	// The next sync gives the cards the zone's colour.
@@ -257,7 +236,6 @@ test("move to zone takes the cards the arrows lead to, keeping their arrangement
 });
 
 test("a finished card takes its children to Done, but not notes that are still open", () => {
-	const move = { ...opts, onComplete: "move" as const };
 	const notes = [note("parent.md"), note("openkid.md")];
 	const first = syncDesk(empty(), notes, move);
 	const id = (p: string) => first.data.nodes.find((x) => x.file === p)!.id;
@@ -291,76 +269,8 @@ test("a finished card takes its children to Done, but not notes that are still o
 	assert.equal(syncDesk(back.data, notes, move).changed, false);
 });
 
-const contains = (zone: any, n: any) =>
-	n.x >= zone.x && n.y >= zone.y && n.x + n.width <= zone.x + zone.width && n.y + n.height <= zone.y + zone.height;
-
-test("tidy: a resized card pushes its neighbours away and the zone grows", () => {
-	const data: CanvasData = {
-		nodes: [
-			{ id: "z", type: "group", label: "Today", x: 0, y: 0, width: 920, height: 480 },
-			{ id: "a", type: "file", file: "a.md", x: 40, y: 40, width: 700, height: 400 }, // was 400 wide
-			{ id: "b", type: "file", file: "b.md", x: 480, y: 40, width: 400, height: 400 },
-			{ id: "free", type: "text", x: 5000, y: 5000, width: 100, height: 100 },
-		],
-		edges: [],
-	};
-	const before = JSON.parse(JSON.stringify(data));
-	tidyZones(data, opts);
-	const [z, a, b, free] = data.nodes;
-	assert.deepEqual(a, before.nodes[1], "the resized card stays");
-	assert.ok(!overlap(a, b) && b.x >= a.x + a.width, "neighbour moved right");
-	assert.ok(contains(z, a) && contains(z, b), "zone holds both");
-	assert.deepEqual(free, before.nodes[3], "cards outside zones are left alone");
-	const settled = JSON.stringify(data);
-	tidyZones(data, opts);
-	assert.equal(JSON.stringify(data), settled, "stable");
-});
-
-test("tidy: children added outside the zone are taken in, and the tree moves as one", () => {
-	const data: CanvasData = {
-		nodes: [
-			{ id: "z", type: "group", label: "Today", x: 0, y: 0, width: 480, height: 1000 },
-			{ id: "next", type: "group", label: "Waiting", x: 560, y: 0, width: 480, height: 480 },
-			{ id: "w", type: "file", file: "w.md", x: 600, y: 40, width: 400, height: 400 },
-			{ id: "a", type: "file", file: "a.md", x: 40, y: 40, width: 400, height: 400 },
-			{ id: "b", type: "file", file: "b.md", x: 40, y: 500, width: 400, height: 400 },
-			{ id: "kid", type: "text", x: 500, y: 600, width: 200, height: 60 }, // child of b, outside the zone
-			{ id: "elsewhere", type: "text", x: 620, y: 300, width: 100, height: 40 }, // child of a, in another zone
-		],
-		edges: [
-			{ id: "e1", fromNode: "b", toNode: "kid" },
-			{ id: "e2", fromNode: "a", toNode: "elsewhere" },
-		],
-	};
-	tidyZones(data, opts);
-	const at = (id: string) => data.nodes.find((x) => x.id === id)!;
-	assert.ok(contains(at("z"), at("kid")), "zone grew around the new child");
-	assert.deepEqual([at("kid").x - at("b").x, at("kid").y - at("b").y], [460, 100], "tree kept its shape");
-	assert.ok(!overlap(at("z"), at("next")), "the neighbouring zone was pushed away");
-	assert.ok(contains(at("next"), at("w")) && contains(at("next"), at("elsewhere")), "with its cards");
-	assert.ok(!contains(at("z"), at("elsewhere")), "a child living in another zone stays there");
-	const settled = JSON.stringify(data);
-	tidyZones(data, opts);
-	assert.equal(JSON.stringify(data), settled, "stable");
-});
-
-test("tidy: the pinned card stays even when it is not the top-left one", () => {
-	const make = (): CanvasData => ({
-		nodes: [
-			{ id: "z", type: "group", label: "Today", x: 0, y: 0, width: 1000, height: 1000 },
-			{ id: "a", type: "text", x: 40, y: 40, width: 300, height: 300 },
-			{ id: "b", type: "text", x: 200, y: 200, width: 300, height: 300 },
-		],
-		edges: [],
-	});
-	const plain = make();
-	tidyZones(plain, opts);
-	assert.deepEqual([plain.nodes[1].x, plain.nodes[1].y], [40, 40]);
-	const pinned = make();
-	tidyZones(pinned, opts, ["b"]);
-	assert.deepEqual([pinned.nodes[2].x, pinned.nodes[2].y], [200, 200]);
-	assert.ok(!overlap(pinned.nodes[1], pinned.nodes[2]));
-});
+// The zone engine's own rules (tidying, pinning, shrinking) are tested in Canvas Arbor, which
+// shares the engine; here only what the sync makes of them.
 
 test("tidy inside a sync settles in one go", () => {
 	const zoned = { ...opts, growZones: true, onComplete: "move" as const };
@@ -371,54 +281,22 @@ test("tidy inside a sync settles in one go", () => {
 	a.height = 900;
 	const r = syncDesk(first.data, notes, zoned);
 	const cards = r.data.nodes.filter((x) => x.type === "file");
-	for (let i = 0; i < cards.length; i++)
-		for (let j = i + 1; j < cards.length; j++) assert.ok(!overlap(cards[i], cards[j]));
+	noOverlaps(cards);
 	const inbox = r.data.nodes.find((x) => x.id === INBOX_ID)!;
 	assert.ok(cards.every((c) => contains(inbox, c)));
 	assert.equal(syncDesk(r.data, notes, zoned).changed, false);
 });
 
-test("tidy: a zone shrinks when cards leave or get smaller, down to the size of an empty zone", () => {
-	const data: CanvasData = {
-		nodes: [
-			{ id: "z", type: "group", label: "Today", x: 0, y: 0, width: 3000, height: 2000 },
-			{ id: "empty", type: "group", label: "Later", x: 5000, y: 0, width: 3000, height: 2000 },
-			{ id: "a", type: "text", x: 1000, y: 500, width: 400, height: 400 },
-			{ id: "b", type: "text", x: 1500, y: 500, width: 400, height: 900 },
-			{ id: "c", type: "text", x: 1000, y: 1500, width: 400, height: 400 },
-		],
-		edges: [],
-	};
-	const at = (id: string) => data.nodes.find((x) => x.id === id)!;
-	const box = (id: string) => [at(id).x, at(id).y, at(id).width, at(id).height];
-	tidyZones(data, opts);
-	assert.deepEqual(box("z"), [960, 460, 980, 1480], "wraps a, b and c with a 40px margin");
-	assert.deepEqual(box("empty"), [5000, 0, 3000, 2000], "an empty zone keeps its size");
-	assert.deepEqual([at("a").x, at("c").y], [1000, 1500], "cards did not move");
-
-	at("c").x = 9000; // dragged out
-	at("b").height = 400; // made smaller
-	tidyZones(data, opts);
-	assert.deepEqual(box("z"), [960, 460, 980, 480]);
-
-	at("b").y = 9000; // out as well: one card left, the zone stops at the empty-zone size
-	tidyZones(data, opts);
-	assert.deepEqual(box("z"), [960, 460, 2 * 440 + 40, 480]);
-	const settled = JSON.stringify(data);
-	tidyZones(data, opts);
-	assert.equal(JSON.stringify(data), settled, "stable");
-});
-
 test("zone map: a new Pensatorium's Done zone is joined to the Inbox and sits beside it", () => {
-	const first = syncDesk(empty(), [note("a.md"), note("b.md")], { ...opts, onComplete: "move", growZones: true });
+	const first = syncDesk(empty(), [note("a.md"), note("b.md")], { ...move, growZones: true });
 	assert.ok(zonesOrbitInbox(first.data), "only the Inbox: zones will orbit it");
-	const second = syncDesk(first.data, [note("a.md", 0, 1), note("b.md")], { ...opts, onComplete: "move", growZones: true });
+	const second = syncDesk(first.data, [note("a.md", 0, 1), note("b.md")], { ...move, growZones: true });
 	const inbox = second.data.nodes.find((x) => x.id === INBOX_ID)!;
 	const done = second.data.nodes.find((x) => x.id === DONE_ID)!;
 	assert.ok(second.data.edges.some((e) => e.fromNode === INBOX_ID && e.toNode === DONE_ID), "arrow Inbox → Done");
 	assert.equal(done.x, inbox.x + inbox.width + 160, "Done one map gap to the right of the Inbox");
 	assert.equal(done.y + done.height / 2, inbox.y + inbox.height / 2, "centred on the Inbox");
-	const third = syncDesk(second.data, [note("a.md", 0, 1), note("b.md")], { ...opts, onComplete: "move", growZones: true });
+	const third = syncDesk(second.data, [note("a.md", 0, 1), note("b.md")], { ...move, growZones: true });
 	assert.equal(third.changed, false, "second run changes nothing");
 });
 
@@ -431,20 +309,24 @@ test("zone map: desks with zones placed by hand are left alone until linked", ()
 		edges: [],
 	};
 	assert.equal(zonesOrbitInbox(data), false);
-	const r = syncDesk(data, [], { ...opts, growZones: true });
+	const r = syncDesk(data, [], grow);
 	assert.equal(r.data.nodes.find((x) => x.id === "z")!.x, 3000, "not moved");
 	const linked = linkZonesTo(data, INBOX_ID)!;
 	assert.ok(zonesOrbitInbox(linked));
-	const arranged = syncDesk(linked, [], { ...opts, growZones: true });
+	const arranged = syncDesk(linked, [], grow);
 	const z = arranged.data.nodes.find((x) => x.id === "z")!;
 	assert.equal(z.x, 920 + 160, "now beside the Inbox");
-	assert.equal(syncDesk(arranged.data, [], { ...opts, growZones: true }).changed, false, "second run changes nothing");
+	assert.equal(syncDesk(arranged.data, [], grow).changed, false, "second run changes nothing");
 	const added = addMapZone(arranged.data, INBOX_ID, "child", opts, { label: "Later" })!;
 	const later = added.data.nodes.find((x) => x.id === added.zone.id)!;
 	assert.ok(later.x + later.width <= 0, "the next zone balances on the left");
 });
 
-test("zone map: a card stays in its zone when another zone is dropped over it", () => {
+/**
+ * A desk whose Inbox has two map zones, A and B, each with a card; then A dragged (with its card)
+ * right over B. Returns the synced desk and the dragged one.
+ */
+function dropAOverB() {
 	const base: CanvasData = {
 		nodes: [
 			{ id: INBOX_ID, type: "group", label: "Inbox", x: 0, y: 0, width: 920, height: 480 },
@@ -456,10 +338,9 @@ test("zone map: a card stays in its zone when another zone is dropped over it", 
 		edges: [],
 	};
 	const notes = [note("a.md"), note("b.md")];
-	let r = syncDesk(linkZonesTo(base, INBOX_ID)!, notes, { ...opts, growZones: true });
-	r = syncDesk(r.data, notes, { ...opts, growZones: true, stay: r.homes });
+	let r = syncDesk(linkZonesTo(base, INBOX_ID)!, notes, grow);
+	r = syncDesk(r.data, notes, { ...grow, stay: r.homes });
 	assert.equal(r.changed, false);
-	// Drag A (with its card) right over B.
 	const data = structuredClone(r.data);
 	const A = data.nodes.find((x) => x.id === "a")!;
 	const B = data.nodes.find((x) => x.id === "b")!;
@@ -469,7 +350,12 @@ test("zone map: a card stays in its zone when another zone is dropped over it", 
 		n.x += dx;
 		n.y += dy;
 	}
-	const after = syncDesk(data, notes, { ...opts, growZones: true, stay: r.homes });
+	return { notes, synced: r, data };
+}
+
+test("zone map: a card stays in its zone when another zone is dropped over it", () => {
+	const { notes, synced: r, data } = dropAOverB();
+	const after = syncDesk(data, notes, { ...grow, stay: r.homes });
 	assert.equal(after.homes!.get("st-a")?.zone, "a");
 	assert.equal(after.homes!.get("st-b")?.zone, "b");
 	assert.deepEqual(
@@ -479,8 +365,23 @@ test("zone map: a card stays in its zone when another zone is dropped over it", 
 	);
 });
 
+test("zone map: a zone dropped on another one by Canvas Arbor becomes its child, with its cards", () => {
+	const { notes, synced: r, data } = dropAOverB();
+	// Arbor, after A was held over B: the Inbox's arrow to A now comes from B.
+	data.edges = data.edges.filter((e) => e.toNode !== "a");
+	data.edges.push({ id: "b-a", fromNode: "b", toNode: "a", fromSide: "right", toSide: "left" });
+	const after = syncDesk(data, notes, { ...grow, stay: r.homes });
+	assert.equal(after.homes!.get("st-a")?.zone, "a", "A's card stays in A");
+	assert.equal(after.homes!.get("st-b")?.zone, "b");
+	const a = after.data.nodes.find((x) => x.id === "a")!;
+	const b = after.data.nodes.find((x) => x.id === "b")!;
+	assert.ok(a.x >= b.x + b.width, "A sits beside B, as its child");
+	assert.ok(!overlap(a, b));
+	assert.ok(contains(a, after.data.nodes.find((x) => x.id === "st-a")!), "and its card went with it");
+	assert.equal(syncDesk(after.data, notes, { ...grow, stay: after.homes }).changed, false);
+});
+
 test("a card in no zone is pushed out of a zone that grows over it, and a dragged card changes zone", () => {
-	const grow = { ...opts, growZones: true };
 	let r = syncDesk(empty(), [note("a.md")], grow);
 	const inbox = () => r.data.nodes.find((x) => x.id === INBOX_ID)!;
 	r.data.nodes.push({ id: "memo", type: "text", x: inbox().x + inbox().width + 60, y: inbox().y, width: 300, height: 100 });
@@ -500,7 +401,6 @@ test("a card in no zone is pushed out of a zone that grows over it, and a dragge
 });
 
 test("a card dragged into a zone takes the cards below it along", () => {
-	const grow = { ...opts, growZones: true };
 	let r = syncDesk(empty(), [note("a.md")], grow);
 	const inbox = () => r.data.nodes.find((x) => x.id === INBOX_ID)!;
 	r.data.nodes.push(
@@ -516,4 +416,26 @@ test("a card dragged into a zone takes the cards below it along", () => {
 	assert.equal(r.homes!.get("p")?.zone, INBOX_ID);
 	assert.equal(r.homes!.get("k")?.zone, INBOX_ID, "its child came along");
 	assert.equal(syncDesk(r.data, [note("a.md")], { ...grow, stay: r.homes }).changed, false);
+});
+
+test("cards show the task section of the notes that have it, and follow the setting", () => {
+	// c.canvas has the heading too, as far as `has` knows: only notes get a section.
+	const withSection = { ...opts, section: { subpath: "#Tasks", has: (p: string) => p !== "b.md" } };
+	const notes = [note("a.md"), note("b.md"), note("c.canvas")];
+	const first = syncDesk(empty(), notes, withSection);
+	const card = (r: typeof first, path: string) => r.data.nodes.find((x) => x.file === path);
+	assert.equal(card(first, "a.md")?.subpath, "#Tasks");
+	assert.equal(card(first, "b.md")?.subpath, undefined);
+	assert.equal(card(first, "c.canvas")?.subpath, undefined);
+	assert.equal(syncDesk(first.data, notes, withSection).changed, false, "second run changes nothing");
+
+	const off = syncDesk(first.data, notes, opts);
+	assert.equal(card(off, "a.md")?.subpath, undefined, "setting cleared: whole note again");
+	assert.equal(syncDesk(off.data, notes, opts).changed, false);
+});
+
+test("a card added by hand keeps the section it shows", () => {
+	const data: CanvasData = { nodes: [{ id: "mine", type: "file", file: "a.md", subpath: "#Other", x: 0, y: 0, width: 400, height: 400 }], edges: [] };
+	const r = syncDesk(data, [note("a.md")], { ...opts, section: { subpath: "#Tasks", has: () => true } });
+	assert.equal(r.data.nodes.find((x) => x.id === "mine")?.subpath, "#Other");
 });

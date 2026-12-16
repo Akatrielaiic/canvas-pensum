@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { serializeCanvas } from "../src/canvas.ts";
 import { canvasHasTag, canvasTasks, countTasks, toggleInCanvas, toggleInText } from "../src/canvas-tasks.ts";
-import { INBOX_ID, syncDesk } from "../src/sync.ts";
 
 const text = (id: string, body: string, x = 0, y = 0) => ({ id, type: "text", text: body, x, y, width: 200, height: 100 });
 const canvas = (...nodes: object[]) => serializeCanvas({ nodes: nodes as never, edges: [] });
@@ -73,15 +72,4 @@ test("ticking in the canvas file keeps everything else", () => {
 	assert.equal(data.nodes[1].text, "- [x] two");
 	assert.equal(data.extra, 1);
 	assert.equal(toggleInCanvas(raw, { ...two, nodeId: "gone" }, true, serializeCanvas), null);
-});
-
-test("a canvas with open tasks lands in the Inbox like a note, and is done like one", () => {
-	const opts = { cardWidth: 400, cardHeight: 400, gap: 40, columns: 2, inboxLabel: "Inbox", onComplete: "mark" as const, doneColor: "4", newId: () => "st-c" };
-	const first = syncDesk({ nodes: [], edges: [] }, [{ path: "Projects/Plan.canvas", open: 2, done: 0 }], opts);
-	assert.ok(first.data.nodes.find((n) => n.file === "Projects/Plan.canvas"));
-	assert.deepEqual(first.added, ["Projects/Plan.canvas"]);
-	assert.ok(first.data.nodes.some((n) => n.id === INBOX_ID));
-	const done = syncDesk(first.data, [{ path: "Projects/Plan.canvas", open: 0, done: 2 }], opts);
-	assert.deepEqual(done.completed, ["Projects/Plan.canvas"]);
-	assert.equal(syncDesk(done.data, [{ path: "Projects/Plan.canvas", open: 0, done: 2 }], opts).changed, false);
 });

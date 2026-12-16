@@ -80,3 +80,8 @@
 .canvas-node-content[data-pensum-section="6"] .el-h6 {
 	display: none;
 }
+
+/* The one-line box of "Add task to a note", away from the Pensatorium. */
+.pensum-task-input {
+	width: 100%;
+}

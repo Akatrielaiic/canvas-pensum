@@ -1,6 +1,6 @@
 {
 	"name": "canvas-pensum",
-	"version": "0.17.2",
+	"version": "0.17.3",
 	"description": "Obsidian plugin: a spatial task manager built on Canvas.",
 	"main": "main.js",
 	"type": "module",

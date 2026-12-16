@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { insertAtTop, insertUnderHeading, notePath } from "../src/capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, sectionSubpath } from "../src/capture.ts";
 
 const task = "- [ ] call back";
 
@@ -51,4 +51,43 @@ test("notePath cleans a typed name and honours folders", () => {
 	assert.equal(notePath("Clients/Acme.md", "Inbox"), "Clients/Acme.md");
 	assert.equal(notePath(' Ac:me? [x] ', ""), "Acme x.md");
 	assert.equal(notePath("///", ""), "");
+});
+
+// The task section ("## Tasks").
+const day = "### [[2026-12-15]]";
+const sectionTask = "- [ ] send F24";
+
+test("parseSection: a heading, or nothing", () => {
+	assert.deepEqual(parseSection("## Tasks"), { level: 2, text: "Tasks" });
+	assert.deepEqual(parseSection("  ### Da fare  "), { level: 3, text: "Da fare" });
+	assert.equal(parseSection("Tasks"), null);
+	assert.equal(parseSection("##"), null);
+	assert.equal(parseSection(""), null);
+	assert.equal(sectionSubpath({ text: "Tasks" }), "#Tasks");
+});
+
+test("no section yet: it goes at the end, general information stays on top", () => {
+	const note = "---\nclient: Rossi\n---\n# Rossi Srl\n\nGeneral info\n";
+	assert.equal(insertInSection(note, "## Tasks", sectionTask, day), "---\nclient: Rossi\n---\n# Rossi Srl\n\nGeneral info\n\n## Tasks\n### [[2026-12-15]]\n- [ ] send F24\n");
+	assert.equal(insertInSection("", "## Tasks", sectionTask, null), "## Tasks\n- [ ] send F24\n");
+});
+
+test("same day: the task joins it, first in its list", () => {
+	const note = "# Rossi\n\nInfo\n\n## Tasks\n### [[2026-12-15]]\n- [ ] older\n\n## Notes\nx\n";
+	assert.equal(insertInSection(note, "## Tasks", sectionTask, day), "# Rossi\n\nInfo\n\n## Tasks\n### [[2026-12-15]]\n- [ ] send F24\n- [ ] older\n\n## Notes\nx\n");
+});
+
+test("a new day goes above the older ones", () => {
+	const note = "# Rossi\n\n## Tasks\n### [[2026-12-10]]\n- [ ] older\n";
+	assert.equal(insertInSection(note, "## Tasks", sectionTask, day), "# Rossi\n\n## Tasks\n### [[2026-12-15]]\n- [ ] send F24\n\n### [[2026-12-10]]\n- [ ] older\n");
+});
+
+test("without day headings: first in the section; an empty section before another one", () => {
+	assert.equal(insertInSection("## Tasks\n- [ ] older\n", "## Tasks", sectionTask, null), "## Tasks\n- [ ] send F24\n- [ ] older\n");
+	assert.equal(insertInSection("Info\n\n## Tasks\n\n## Notes\nx\n", "## Tasks", sectionTask, null), "Info\n\n## Tasks\n- [ ] send F24\n\n## Notes\nx\n");
+});
+
+test("a heading inside a code block is not the section", () => {
+	const note = "```\n## Tasks\n```\n";
+	assert.equal(insertInSection(note, "## Tasks", sectionTask, null), "```\n## Tasks\n```\n\n## Tasks\n- [ ] send F24\n");
 });

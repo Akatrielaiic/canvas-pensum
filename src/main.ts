@@ -25,7 +25,7 @@ import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSectio
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
 import { type CanvasCache, scanCanvases, scanVault } from "./scanner.ts";
 import { installCanvasCards } from "./canvas-card.ts";
-import { DEFAULT_SETTINGS, type CanvasPensumSettings, CanvasPensumSettingTab } from "./settings.ts";
+import { ADD_KEY, DEFAULT_SETTINGS, MOVE_KEY, type CanvasPensumSettings, CanvasPensumSettingTab } from "./settings.ts";
 import { DONE_ID, INBOX_ID, type Home, type Layout, type SyncOptions, type SyncResult, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, subtrees, syncDesk, zonesOrbitInbox } from "./sync.ts";
 import { TASKS_CACHE_EVENT, getTasksPlugin } from "./tasks-plugin.ts";
 import { type GlideNode, glide, motionHooks, settle } from "./motion.ts";
@@ -39,8 +39,8 @@ interface LiveCanvas {
 	selection?: Set<{ id: string }>;
 	nodes?: Map<string, LiveNode>;
 	isDragging?: boolean;
-	zoomToBbox?(box: { minX: number; minY: number; maxX: number; maxY: number }): void;
-	panIntoView?(box: { minX: number; minY: number; maxX: number; maxY: number }): void;
+	zoomToBbox?(box: BBox): void;
+	panIntoView?(box: BBox): void;
 	selectOnly?(node: LiveNode): void;
 	edges?: Map<string, unknown>;
 	removeEdge?(edge: unknown): void;
@@ -79,7 +79,7 @@ interface LiveNode {
 	isEditing?: boolean;
 	file?: TFile;
 	startEditing?(): void;
-	getBBox?(): { minX: number; minY: number; maxX: number; maxY: number };
+	getBBox?(): BBox;
 	/** The embedded note, once the card is on screen: its text as loaded, and its editor while editing. */
 	child?: { editor?: Editor; text?: string } | null;
 	moveAndResize?(rect: { x: number; y: number; width: number; height: number }): void;
@@ -101,6 +101,14 @@ interface LiveNode {
 function dataOf(live: LiveCanvas): CanvasData {
 	settle();
 	return live.getData();
+}
+
+type BBox = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** Something went wrong: the details to the console, a short word to the user. */
+function fail(what: string, e: unknown) {
+	console.error("Canvas Pensum", e);
+	new Notice(`Canvas Pensum: could not ${what} (see console).`);
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -421,13 +429,18 @@ export default class CanvasPensumPlugin extends Plugin {
 		return path.endsWith(".canvas") ? path : path + ".canvas";
 	}
 
+	/** Creates the folder a new file at `path` goes in, if it isn't there. */
+	private async ensureFolderOf(path: string) {
+		const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+		if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+	}
+
 	private async getDesk(create: boolean): Promise<TFile | null> {
 		const path = this.deskPath();
 		const existing = this.app.vault.getAbstractFileByPath(path);
 		if (existing instanceof TFile) return existing;
 		if (!create) return null;
-		const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-		if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+		await this.ensureFolderOf(path);
 		// A new Pensatorium starts with a card that explains it.
 		return this.app.vault.create(path, serializeCanvas({ nodes: [this.guideNode({ nodes: [], edges: [] })], edges: [] }));
 	}
@@ -437,8 +450,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			const desk = await this.sync(true);
 			if (desk) await this.app.workspace.getLeaf(false).openFile(desk);
 		} catch (e) {
-			console.error("Canvas Pensum", e);
-			new Notice("Canvas Pensum: could not open the Pensatorium (see console).");
+			fail("open the Pensatorium", e);
 		}
 	}
 
@@ -464,7 +476,7 @@ export default class CanvasPensumPlugin extends Plugin {
 		return {
 			id: GUIDE_ID,
 			type: "text",
-			text: guideText(this.keysOf("add-task-to-note", ["Mod", "Shift", "A"]), this.keysOf("move-to-zone", ["Mod", "Shift", "M"])),
+			text: guideText(this.keysOf("add-task-to-note", ADD_KEY), this.keysOf("move-to-zone", MOVE_KEY)),
 			x: nodes.length ? Math.min(...nodes.map((n) => n.x)) : 0,
 			y: (nodes.length ? Math.min(...nodes.map((n) => n.y)) : 0) - height - 160,
 			width,
@@ -482,11 +494,11 @@ export default class CanvasPensumPlugin extends Plugin {
 
 	/** Our keys, for the canvas help: adding a task works on any canvas, zones are the Pensatorium's. */
 	private helpRows(): HelpRow[] {
-		const rows: HelpRow[] = [{ label: "Add task to a note", keys: this.keysFor("add-task-to-note", ["Mod", "Shift", "A"]) }];
+		const rows: HelpRow[] = [{ label: "Add task to a note", keys: this.keysFor("add-task-to-note", ADD_KEY) }];
 		if (this.deskIsActive()) {
 			rows.push({
 				label: "Move the selected cards to a zone (a new name creates it)",
-				keys: this.keysFor("move-to-zone", ["Mod", "Shift", "M"]),
+				keys: this.keysFor("move-to-zone", MOVE_KEY),
 			});
 			rows.push({ label: "New zone beside the selected zone", keys: [["Shift", "Tab"]] });
 			rows.push({ label: "New zone below the selected zone", keys: [["Shift", "Enter"]] });
@@ -537,8 +549,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			}
 			new Notice(`Zone “${zone.label}” added.`);
 		} catch (e) {
-			console.error("Canvas Pensum", e);
-			new Notice("Canvas Pensum: could not add the zone (see console).");
+			fail("add the zone", e);
 		}
 	}
 
@@ -639,8 +650,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				}
 			}, 150);
 		} catch (e) {
-			console.error("Canvas Pensum", e);
-			new Notice("Canvas Pensum: could not add the zone (see console).");
+			fail("add the zone", e);
 		}
 	}
 
@@ -673,8 +683,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				});
 				await this.sync(false); // zone colour, zone property
 			} catch (e) {
-				console.error("Canvas Pensum", e);
-				new Notice("Canvas Pensum: could not move the cards (see console).");
+				fail("move the cards", e);
 			}
 		}).open();
 	}
@@ -793,12 +802,12 @@ export default class CanvasPensumPlugin extends Plugin {
 		const taken = Object.entries({ ...manager.defaultKeys, ...custom }).find(([other, keys]) => other !== id && keys?.some(same));
 		if (taken) {
 			const name = app.commands?.findCommand?.(taken[0])?.name ?? taken[0];
-			new Notice(`${keyText(["Mod", "Shift", "A"])} is already used by “${name}”. Choose another key in Settings → Hotkeys.`, 8000);
+			new Notice(`${keyText(ADD_KEY)} is already used by “${name}”. Choose another key in Settings → Hotkeys.`, 8000);
 			return;
 		}
 		manager.setHotkeys(id, [wanted]);
 		await manager.save();
-		new Notice(`“Add task to a note” now answers to ${keyText(["Mod", "Shift", "A"])} everywhere.`);
+		new Notice(`“Add task to a note” now answers to ${keyText(ADD_KEY)} everywhere.`);
 	}
 
 	/** The keys that run a command: the canvas key (when on) and any hotkey bound to it. */
@@ -827,7 +836,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			const group = controls.createDiv({ cls: "canvas-control-group mod-raised pensum-controls" });
 			const item = group.createDiv({ cls: "canvas-control-item" });
 			setIcon(item, "list-plus");
-			const keys = this.keysFor("add-task-to-note", ["Mod", "Shift", "A"])[0];
+			const keys = this.keysFor("add-task-to-note", ADD_KEY)[0];
 			setTooltip(item, keys ? `Add task to a note (${keyText(keys)})` : "Add task to a note", { placement: "left" });
 			item.addEventListener("click", () => this.addTaskToNote());
 		}
@@ -849,7 +858,7 @@ export default class CanvasPensumPlugin extends Plugin {
 	}
 
 	/**
-	 * Pick a note (or name a new one) and add a task at the top of it.
+	 * Pick a note (or name a new one) and add a task to it: in its task section, or at the top.
 	 * On the Pensatorium the empty task is written and the cursor goes to it, inside the note's
 	 * card, so it is typed in the note itself (with Tasks' suggestions). Anywhere else the task
 	 * is typed in a one-line box, without leaving what you were doing.
@@ -859,7 +868,7 @@ export default class CanvasPensumPlugin extends Plugin {
 		new NotePicker(this.app, this.selectedNote(), (pick) => this.captureTo(pick, onDesk)).open();
 	}
 
-	/** Adds a task at the top of a note (a name creates the note). `onDesk`: type it in the card. */
+	/** Adds a task to a note, as above (a name creates the note). `onDesk`: type it in the card. */
 	private async captureTo(pick: TFile | string, onDesk: boolean) {
 		try {
 			const name = typeof pick === "string" ? pick : pick.basename;
@@ -877,8 +886,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				const existing = this.app.vault.getAbstractFileByPath(path);
 				if (existing instanceof TFile) file = existing;
 				else {
-					const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-					if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+					await this.ensureFolderOf(path);
 					file = await this.app.vault.create(path, "");
 				}
 			}
@@ -894,8 +902,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			await this.sync(false);
 			if (!(await this.writeInCard(file.path))) new Notice(`Empty task added to ${file.basename}: open its card to write it.`);
 		} catch (e) {
-			console.error("Canvas Pensum", e);
-			new Notice("Canvas Pensum: could not add the task (see console).");
+			fail("add the task", e);
 		}
 	}
 
@@ -956,14 +963,12 @@ export default class CanvasPensumPlugin extends Plugin {
 			if (existing instanceof TFile) {
 				await this.app.vault.process(existing, (text) => (text.trim() ? text.replace(/\n*$/, "\n") : "") + line + "\n");
 			} else {
-				const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-				if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+				await this.ensureFolderOf(path);
 				await this.app.vault.create(path, line + "\n");
 			}
 			new Notice(`Task added to ${path}`);
 		} catch (e) {
-			console.error("Canvas Pensum", e);
-			new Notice("Canvas Pensum: could not add the task (see console).");
+			fail("add the task", e);
 		}
 	}
 
@@ -995,7 +1000,6 @@ function promptTaskLine(app: App, title = "Add task"): Promise<string> {
 		modal.titleEl.setText(title);
 		new Setting(modal.contentEl).setName("Task").addText((t) => {
 			t.inputEl.addClass("pensum-task-input");
-			t.inputEl.style.width = "100%";
 			t.onChange((v) => (text = v));
 			t.inputEl.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" && !e.isComposing) submit();

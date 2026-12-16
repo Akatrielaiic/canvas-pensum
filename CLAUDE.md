@@ -45,7 +45,7 @@ npm run check:shared  # shared files still match Canvas Arbor's copies
 | `src/main.ts` | Commands, events, canvas reading/writing, modals. |
 | `src/settings.ts` | Settings tab. |
 
-Pure files have no Obsidian imports and are covered by `tests/`. Put new logic there when possible: it is the only part that can be verified without Obsidian.
+Pure files have no Obsidian imports and are covered by `tests/`. Put new logic there when possible: it is the only part that can be verified without Obsidian. Shared fixtures and checks (`opts`, `grow`, `move`, `note`, `contains`, `noOverlaps`) live in `tests/helpers.ts`; one test file per module. The zone engine's own rules are tested in Canvas Arbor (`tests/zone-engine.test.ts`, `tests/zone-map.test.ts`), which shares it: here, only what `syncDesk` makes of them. Don't add engine-only tests on both sides.
 
 **Shared files.** `src/zone-engine.ts`, `src/help.ts`, `src/motion.ts`, `scripts/check-shared.mjs` exist identically in both repos. Change both copies together and run `npm run check:shared`.
 

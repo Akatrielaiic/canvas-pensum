@@ -2,16 +2,8 @@ import { type App, TFile, getAllTags } from "obsidian";
 import type { CanvasPensumSettings } from "./settings.ts";
 import type { TaskNote } from "./sync.ts";
 import { getTasksPlugin, tasksReady } from "./tasks-plugin.ts";
-import { type CanvasTask, canvasHasTag, canvasTasks, countTasks } from "./canvas-tasks.ts";
+import { type CanvasTask, DONE_MARKS, canvasHasTag, canvasTasks, countTasks } from "./canvas-tasks.ts";
 
-const DONE_MARKS = new Set(["x", "X", "-"]);
-
-/**
- * Lists the notes that have tasks. Returns null when the Tasks plugin is installed but still indexing.
- *
- * With Tasks installed we use its index, so its global filter, custom statuses and dates apply.
- * Otherwise we read Obsidian's metadata cache. Either way there is no file I/O.
- */
 function excludedFolders(settings: CanvasPensumSettings): string[] {
 	return settings.excludeFolders
 		.split("\n")
@@ -23,6 +15,12 @@ const inFolders = (path: string, folders: string[]) => folders.some((f) => path 
 
 const requiredTag = (settings: CanvasPensumSettings) => settings.requiredTag.trim().replace(/^#?/, "#").toLowerCase();
 
+/**
+ * Lists the notes that have tasks. Returns null when the Tasks plugin is installed but still indexing.
+ *
+ * With Tasks installed we use its index, so its global filter, custom statuses and dates apply.
+ * Otherwise we read Obsidian's metadata cache. Either way there is no file I/O.
+ */
 export function scanVault(app: App, settings: CanvasPensumSettings): TaskNote[] | null {
 	const excluded = excludedFolders(settings);
 	const tag = requiredTag(settings);

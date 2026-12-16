@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.3
+
+- Internal cleanup: repeated code gathered into helpers, stale comments fixed, the tests regrouped by module without overlaps (the zone engine's own tests now live only in Canvas Arbor, which shares it). Nothing changes in use, except that the one-line task box away from the Pensatorium takes its width from the stylesheet.
+
 ## 0.17.2
 
 - A canvas's card on the Pensatorium has the canvas's name as its title, drawn like the title of a note's card: click it to open the canvas. The picture below it is smaller.

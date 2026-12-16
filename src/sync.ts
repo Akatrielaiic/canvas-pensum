@@ -25,7 +25,7 @@ import {
 	zoneParents,
 } from "./zone-engine.ts";
 
-export { type Home, type Layout, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, placeIn, subtrees, tidyZones } from "./zone-engine.ts";
+export { type Home, type Layout, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, subtrees, tidyZones } from "./zone-engine.ts";
 
 // "st-" dates from the plugin's first name (Spatial Tasks). Kept so existing desks keep working.
 export const MANAGED_PREFIX = "st-";

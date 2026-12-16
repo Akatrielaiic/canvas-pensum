@@ -3,6 +3,10 @@ import type CanvasPensumPlugin from "./main.ts";
 import { commandKeys, keyText } from "./help.ts";
 import { getTasksPlugin } from "./tasks-plugin.ts";
 
+/** The canvas keys of "Add task to a note" and "Move to zone". */
+export const ADD_KEY = ["Mod", "Shift", "A"];
+export const MOVE_KEY = ["Mod", "Shift", "M"];
+
 export interface CanvasPensumSettings {
 	deskPath: string;
 	excludeFolders: string;
@@ -73,8 +77,8 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl).setName("Keys").setHeading();
 
-		const add = keyText(["Mod", "Shift", "A"]);
-		const move = keyText(["Mod", "Shift", "M"]);
+		const add = keyText(ADD_KEY);
+		const move = keyText(MOVE_KEY);
 		new Setting(containerEl)
 			.setName("Keys on the canvas")
 			.setDesc(`On any canvas, ${add} adds a task to a note; on the Pensatorium, ${move} moves the selected cards to a zone. These keys only exist while a canvas is in front, so they can't clash with keys you use elsewhere.`)
@@ -234,8 +238,8 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 			.setHeading()
 			.setDesc(
 				getTasksPlugin(this.app)
-					? "Detected. the Pensatorium follows its global filter, custom statuses and dates, and “Add task” opens its task editor."
-					: "Not installed. the Pensatorium works with plain checkboxes; install Tasks for due dates, custom statuses and its task editor.",
+					? "Detected. The Pensatorium follows its global filter, custom statuses and dates, and “Add task” opens its task editor."
+					: "Not installed. The Pensatorium works with plain checkboxes; install Tasks for due dates, custom statuses and its task editor.",
 			);
 
 		new Setting(containerEl)

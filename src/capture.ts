@@ -17,6 +17,14 @@ export function insertAtTop(content: string, line: string): string {
 	return head + line + "\n" + body;
 }
 
+/** A note cut where insertAtTop would write: what stays above (frontmatter, title) and the rest. */
+function splitTop(content: string): { head: string; body: string } {
+	const marker = "\u0000";
+	const placed = insertAtTop(content, marker);
+	const at = placed.indexOf(marker);
+	return { head: placed.slice(0, at), body: placed.slice(at + marker.length + 1) };
+}
+
 /**
  * Puts `line` at the top of a note under a heading for the day:
  *
@@ -27,11 +35,7 @@ export function insertAtTop(content: string, line: string): string {
  * of repeating the heading.
  */
 export function insertUnderHeading(content: string, heading: string, line: string): string {
-	const marker = "\u0000";
-	const placed = insertAtTop(content, marker);
-	const at = placed.indexOf(marker);
-	const head = placed.slice(0, at);
-	const body = placed.slice(at + marker.length + 1);
+	const { head, body } = splitTop(content);
 	const first = body.match(/^[^\n]*/)?.[0] ?? "";
 	if (first.trim() === heading.trim()) return head + first + "\n" + line + "\n" + body.slice(first.length).replace(/^\r?\n/, "");
 	const gap = body && !/^\s*\n/.test(body) ? "\n" : "";
@@ -69,11 +73,7 @@ const sameLine = (a: string, b: string) => a.trim() === b.trim();
  * about its subject stays at the top.
  */
 export function insertInSection(content: string, section: string, line: string, day: string | null): string {
-	const marker = "\u0000";
-	const placed = insertAtTop(content, marker);
-	const at = placed.indexOf(marker);
-	const head = placed.slice(0, at);
-	const body = placed.slice(at + marker.length + 1);
+	const { head, body } = splitTop(content);
 	const lines = body.split("\n");
 	let fence = false;
 	const index = lines.findIndex((l) => {
