@@ -21,7 +21,7 @@ import {
 	setIcon,
 	setTooltip,
 } from "obsidian";
-import { EditorState } from "@codemirror/state";
+import { ChangeSet, EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
 import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, tasksInSection, withStart } from "./capture.ts";
@@ -235,6 +235,8 @@ export default class CanvasPensumPlugin extends Plugin {
 				const today = moment().format("YYYY-MM-DD");
 				const edits: { from: number; to: number; insert: string }[] = [];
 				const lines = new Set<number>();
+				/** Lines just ticked (where they start and end, before the date): the cursor goes to their end. */
+				const ticked: { from: number; to: number }[] = [];
 				tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
 					if (inserted.lines > 1) return; // a tick changes one character, within one line
 					const before = tr.startState.doc.lineAt(fromA);
@@ -243,9 +245,18 @@ export default class CanvasPensumPlugin extends Plugin {
 					if (lines.has(after.from)) return;
 					lines.add(after.from);
 					const e = doneEdit(before.text, after.text, today);
-					if (e) edits.push({ from: after.from + e.from, to: after.from + e.to, insert: e.insert });
+					if (!e) return;
+					edits.push({ from: after.from + e.from, to: after.from + e.to, insert: e.insert });
+					if (e.insert) ticked.push({ from: after.from, to: after.to });
 				});
-				return edits.length ? [tr, { changes: edits, sequential: true }] : tr;
+				if (!edits.length) return tr;
+				const spec: TransactionSpec = { changes: edits, sequential: true };
+				// Ticked with the cursor on the line: it goes to the end, after the date, so Enter
+				// starts a new task instead of taking the date down with it.
+				const head = tr.newSelection.main;
+				const line = head.empty ? ticked.find((l) => head.head >= l.from && head.head <= l.to) : undefined;
+				if (line) spec.selection = EditorSelection.cursor(ChangeSet.of(edits, tr.newDoc.length).mapPos(line.to, 1));
+				return [tr, spec];
 			}),
 		);
 		this.registerEvent(

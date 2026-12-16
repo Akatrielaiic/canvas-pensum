@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1
+
+- Ticking a task while writing (Alt+Enter, a click) with the cursor on its line puts the cursor at the end, after the done date: Enter then starts a new task instead of taking the date down with it.
+
 ## 0.20.0
 
 - **🛫 Later floats on its own**, under Done, a little apart, and is cyan like the plane. It is never joined to the Inbox: an arrow to it from a zone (made by 0.18–0.19, or by *Arrange zones around Inbox*) goes.

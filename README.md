@@ -68,7 +68,7 @@ To add tasks from anywhere in Obsidian, press *Use ⇧⌘A everywhere* in the se
 
 ### Done dates
 
-A task you tick gets the day it was done at its end, `✅ 2026-12-16`; untick it and the date goes. It works wherever you tick it (a note, a card, another canvas), in the notes and canvases the Pensatorium reads. While you write, the date comes in the same edit as the tick (one undo takes both away); ticked in reading view or on a card, it follows as soon as the file is saved. Turn it off with *Done date* in the settings.
+A task you tick gets the day it was done at its end, `✅ 2026-12-16`; untick it and the date goes. It works wherever you tick it (a note, a card, another canvas), in the notes and canvases the Pensatorium reads. While you write, the date comes in the same edit as the tick (one undo takes both away) and the cursor goes to the end of the line, after it, ready for Enter; ticked in reading view or on a card, it follows as soon as the file is saved. Turn it off with *Done date* in the settings.
 
 > **Tip:** bind **Alt+Enter** to Obsidian's own *Toggle checkbox status* (Settings → Hotkeys). Pressed on a line, it makes it a task; pressed again, it ticks it, and the done date follows.
 
