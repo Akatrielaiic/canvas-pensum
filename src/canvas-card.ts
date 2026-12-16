@@ -128,8 +128,9 @@ class CanvasCard extends Component {
 
 	/** A checkbox ticked or unticked: write it to the text card it comes from. */
 	private onClick(evt: MouseEvent) {
-		const box = evt.target as HTMLElement | null;
-		if (!(box instanceof HTMLInputElement) || !box.hasClass("task-list-item-checkbox")) return;
+		const box = evt.target as HTMLInputElement | null;
+		// A tag check, not instanceof: DOM classes may come from another window (see CLAUDE.md).
+		if (!box || box.tagName !== "INPUT" || !box.hasClass("task-list-item-checkbox")) return;
 		evt.stopPropagation();
 		// Each task is one line of the rendered list, numbered from 0 in its order.
 		const index = Number(box.closest("li")?.getAttribute("data-line") ?? box.getAttribute("data-line"));

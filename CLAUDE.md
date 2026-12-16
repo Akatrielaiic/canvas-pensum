@@ -51,6 +51,7 @@ Pure files have no Obsidian imports and are covered by `tests/`. Put new logic t
 
 ## Things that are easy to get wrong
 
+- **DOM from another window.** Don't test DOM objects with `instanceof HTMLElement` / `HTMLInputElement` or `node.instanceOf(...)`, and don't use the global `window`/`document`/`activeDocument` for the app's DOM: in Obsidian 1.15 the plugin's globals may belong to another window (see the note on `window`). Check `nodeType` / `tagName`, and take the window or document from an element on screen (`el.ownerDocument`, `.defaultView`). Timers (`window.setTimeout`) are fine; `requestAnimationFrame` must come from the element's window.
 - **The global `window` is not the app's window** (found in Canvas Arbor 0.15.5, Obsidian 1.15): listeners on it get key events (Obsidian forwards copies) but never pointer events. Register window listeners on `this.app.workspace.containerEl.win` (or the `win` of "window-open"). The pointerdown that settles glides never ran before 0.17.4.
 - **Idempotence.** `syncDesk` and `tidyZones` must change nothing when run twice. The desk's own "modify" event triggers a sync, so a sync that keeps changing things loops forever. Every new rule needs a "second run changes nothing" test.
 - **Ownership.** Only cards the plugin created (id prefix `st-`, kept from the first name "Spatial Tasks") are coloured, removed or filed in Done. Cards the user added by hand are only moved by explicit commands and by zone tidying. Don't rename the prefix: existing desks rely on it.

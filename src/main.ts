@@ -181,7 +181,7 @@ export default class CanvasPensumPlugin extends Plugin {
 	async onload() {
 		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
 		this.addSettingTab(new CanvasPensumSettingTab(this.app, this));
-		const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+		const reduced = (this.app.workspace.containerEl.ownerDocument.defaultView ?? window).matchMedia?.("(prefers-reduced-motion: reduce)");
 		motionHooks.enabled = (canvas) => this.settings.animate && !reduced?.matches && !!canvas.canvasEl?.isShown();
 
 		addIcon(PENSATORIUM_ICON, PENSATORIUM_SVG);
@@ -262,7 +262,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			}),
 		);
 		this.register(() => this.markSectionCards(true));
-		this.register(() => activeDocument.querySelectorAll(".pensum-controls").forEach((el) => el.remove()));
+		this.register(() => this.app.workspace.containerEl.ownerDocument.querySelectorAll(".pensum-controls").forEach((el) => el.remove()));
 		this.register(() => this.releaseCanvasKeys());
 
 		// Wait for the layout: before that, the cache fires "changed" for every file in the vault.
@@ -368,7 +368,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			const observer = new MutationObserver(() => {
 				if (queued) return;
 				queued = true;
-				window.requestAnimationFrame(() => {
+				(el.ownerDocument.defaultView ?? window).requestAnimationFrame(() => {
 					queued = false;
 					this.markSectionCards();
 				});

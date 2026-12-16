@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.5
+
+- Fixed: ticking a task in a canvas's card on the Pensatorium could do nothing; the section cards' note title could fail to appear on cards drawn later; Pensum's rows in the canvas help could be missing; its button among the canvas controls could stay behind when the plugin was turned off. All of them relied on parts of the app's window the plugin may not see (found with Canvas Arbor 0.15.5–0.15.7); they now use the canvas's own page.
+
 ## 0.17.4
 
 - Fixed: a click while cards were gliding didn't finish the glide first, because Canvas Pensum listened for the mouse on a window object that, in Obsidian 1.15, never gets it. It now listens on the app's own window (as Canvas Arbor 0.15.5).
