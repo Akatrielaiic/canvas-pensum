@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.4
+
+- Fixed: a click while cards were gliding didn't finish the glide first, because Canvas Pensum listened for the mouse on a window object that, in Obsidian 1.15, never gets it. It now listens on the app's own window (as Canvas Arbor 0.15.5).
+
 ## 0.17.3
 
 - Internal cleanup: repeated code gathered into helpers, stale comments fixed, the tests regrouped by module without overlaps (the zone engine's own tests now live only in Canvas Arbor, which shares it). Nothing changes in use, except that the one-line task box away from the Pensatorium takes its width from the stylesheet.

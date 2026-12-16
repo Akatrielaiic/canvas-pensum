@@ -243,12 +243,15 @@ export default class CanvasPensumPlugin extends Plugin {
 			this.registerDomEvent(win, "pointerdown", () => settle(), { capture: true });
 			this.registerDomEvent(win, "keydown", (evt) => (settle(), this.onZoneKey(evt)), { capture: true });
 		};
-		listenKeys(window);
+		// The real window: the global `window` a plugin sees may be another object, to which Obsidian
+		// forwards key events but not pointer events (seen in Obsidian 1.15). See CLAUDE.md.
+		const appWin = this.app.workspace.containerEl.win;
+		listenKeys(appWin);
 		this.registerEvent(this.app.workspace.on("window-open", (_w, win) => listenKeys(win)));
 
 		const autoSync = debounce(() => this.settings.autoSync && this.sync(false), 2000, true);
 		const watchHelp = (win: Window) => this.register(watchCanvasHelp(win.document, "pensum-help", "Canvas Pensum", () => this.helpRows()));
-		watchHelp(window);
+		watchHelp(appWin);
 		this.registerEvent(this.app.workspace.on("window-open", (_w, win) => watchHelp(win)));
 
 		// A button for it among the canvas controls, on the Pensatorium only.

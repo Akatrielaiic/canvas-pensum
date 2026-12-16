@@ -51,6 +51,7 @@ Pure files have no Obsidian imports and are covered by `tests/`. Put new logic t
 
 ## Things that are easy to get wrong
 
+- **The global `window` is not the app's window** (found in Canvas Arbor 0.15.5, Obsidian 1.15): listeners on it get key events (Obsidian forwards copies) but never pointer events. Register window listeners on `this.app.workspace.containerEl.win` (or the `win` of "window-open"). The pointerdown that settles glides never ran before 0.17.4.
 - **Idempotence.** `syncDesk` and `tidyZones` must change nothing when run twice. The desk's own "modify" event triggers a sync, so a sync that keeps changing things loops forever. Every new rule needs a "second run changes nothing" test.
 - **Ownership.** Only cards the plugin created (id prefix `st-`, kept from the first name "Spatial Tasks") are coloured, removed or filed in Done. Cards the user added by hand are only moved by explicit commands and by zone tidying. Don't rename the prefix: existing desks rely on it.
 - **Writing an open canvas** (`applyLive` in `main.ts`). Position/size/colour changes go node by node (`moveAndResize`, `setColor`) so a card being typed in is not disturbed. Structural changes use `canvas.setData`, deferred while a node is being edited or dragged. A closed canvas is edited with `vault.process`.
