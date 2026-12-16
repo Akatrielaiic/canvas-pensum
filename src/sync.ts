@@ -2,7 +2,8 @@
 //
 // The contract with the user:
 //   - where a card sits is the user's choice. The plugin only places new cards (Inbox), and,
-//     if asked to, files completed ones in the Done zone;
+//     if asked to, files completed ones in the Done zone, and notes with only future tasks in the
+//     Later zone, sorted by the day they come back, and back to the Inbox on that day;
 //   - only cards the plugin created (id prefix "st-") are ever moved, coloured or removed;
 //   - zones (groups) wrap their contents: they grow and shrink with them, and overlaps are pushed apart;
 //   - running the sync twice in a row changes nothing the second time.
@@ -31,6 +32,7 @@ export { type Home, type Layout, addMapZone, addZone, balanceZoneMaps, linkZones
 export const MANAGED_PREFIX = "st-";
 export const INBOX_ID = "st-inbox";
 export const DONE_ID = "st-done";
+export const LATER_ID = "st-later";
 
 export interface TaskNote {
 	path: string;
@@ -38,6 +40,8 @@ export interface TaskNote {
 	done: number;
 	/** Earliest due/scheduled day among the open tasks, as YYYY-MM-DD. */
 	due?: string | null;
+	/** When every open task has a start date (🛫): the earliest, as YYYY-MM-DD. */
+	wake?: string | null;
 }
 
 export interface SyncOptions extends Layout {
@@ -50,6 +54,11 @@ export interface SyncOptions extends Layout {
 	today?: string;
 	overdueColor?: string;
 	todayColor?: string;
+	/**
+	 * The Later zone: notes whose open tasks all start after `today` wait there, sorted by that
+	 * day, and go back to the Inbox when it comes. Off when not set.
+	 */
+	later?: { label: string; today: string; color?: string };
 	/** Cards take the colour of the zone they sit in. */
 	inheritZoneColor?: boolean;
 	/** Zones wrap their cards (and the cards those point to), and overlaps are pushed apart. */
@@ -136,6 +145,15 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 		return group;
 	};
 	const inbox = () => ensureGroup(INBOX_ID, opts.inboxLabel, "below");
+	const later = opts.later;
+	const laterZone = () => ensureGroup(LATER_ID, later?.label ?? "Later", "right", later?.color);
+	/** Whether a note has nothing to do before a day still to come. */
+	const asleep = (path: string) => {
+		const wake = open.get(path)?.wake;
+		return !!later && !!wake && wake > later.today;
+	};
+	/** Where an open card goes when the plugin moves it: Later while it sleeps, else the Inbox. */
+	const openZone = (path: string) => (asleep(path) ? laterZone() : inbox());
 
 	// 1. Drop cards whose note is gone, or finished when the user prefers them removed.
 	const dropped = new Set<string>();
@@ -163,7 +181,7 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 			width: opts.cardWidth,
 			height: opts.cardHeight,
 		};
-		place(node, inbox());
+		place(node, openZone(path));
 		data.nodes.push(node);
 		result.added.push(path);
 	}
@@ -178,12 +196,46 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 		for (const node of ourCards()) {
 			if (open.has(node.file)) {
 				if (!doneZone || !centreInside(node, doneZone)) continue;
-				put(subtree(node, (n) => ours(n) && !open.has(n.file as string)), inbox());
+				put(subtree(node, (n) => ours(n) && !open.has(n.file as string)), openZone(node.file));
 			} else {
 				doneZone ??= ensureGroup(DONE_ID, opts.doneLabel ?? "Done", "right", opts.doneColor);
 				if (centreInside(node, doneZone)) continue;
 				put(subtree(node, (n) => ours(n) && open.has(n.file as string)), doneZone);
 			}
+		}
+	}
+
+	// 3b. Later: a note with only future tasks goes there from wherever it is (like Done), and goes
+	//     back to the Inbox when something in it can be done. Cards hanging off it travel along,
+	//     except our own cards in another state. The zone is kept sorted by the day of return.
+	if (later) {
+		const subtree = subtrees(data);
+		const ours = (n: CanvasNode) => n.type === "file" && !!n.file && n.id.startsWith(MANAGED_PREFIX);
+		const sleeping = (n: CanvasNode) => ours(n) && open.has(n.file as string) && asleep(n.file as string);
+		let zone = data.nodes.find((n) => n.id === LATER_ID && n.type === "group");
+		for (const node of ourCards()) {
+			if (!open.has(node.file)) continue; // finished: Done's business
+			const inside = !!zone && centreInside(node, zone);
+			if (sleeping(node) && !inside) {
+				zone ??= laterZone();
+				put(subtree(node, (n) => ours(n) && !sleeping(n)), zone);
+			} else if (!sleeping(node) && inside) {
+				put(subtree(node, (n) => ours(n) && sleeping(n)), inbox());
+			}
+		}
+		// Sorted: soonest first, in reading order. Each sleeping card (with what hangs off it) is
+		// laid out again, in order, in the zone's first free places.
+		if (zone) {
+			const z = zone;
+			const roots = ourCards()
+				.filter((n) => sleeping(n) && centreInside(n, z))
+				.sort((a, b) => (open.get(a.file)?.wake ?? "").localeCompare(open.get(b.file)?.wake ?? "") || a.file.localeCompare(b.file));
+			const blocks = roots.map((r) => subtree(r, (n) => ours(n) && !sleeping(n)));
+			const inOther = (r: CanvasNode) => blocks.some((b) => b[0] !== r && b.includes(r));
+			const sorted = blocks.filter((b) => !inOther(b[0]));
+			const far = 1e7;
+			for (const b of sorted) for (const n of b) n.x += far;
+			for (const b of sorted) put(b, z);
 		}
 	}
 

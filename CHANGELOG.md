@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- **Later zone (🛫).** A note whose open tasks all start on a day still to come (Tasks' `🛫` start date) waits in the new **🛫 Later** zone, sorted by that day, and comes back to the Inbox when it arrives. A note with something to do now leaves Later at once; one left with only future tasks goes back, from any zone.
+- **Remind me…**, in a card's menu and as a command: what, and from when (`2027-11-10`, `+3d`, `+2w`, `+1m`, `novembre`, `10 nov`…). Writes `- [ ] what 🛫 day` in the note's task section.
+- Setting *Later zone*, on by default.
+
 ## 0.17.5
 
 - Fixed: ticking a task in a canvas's card on the Pensatorium could do nothing; the section cards' note title could fail to appear on cards drawn later; Pensum's rows in the canvas help could be missing; its button among the canvas controls could stay behind when the plugin was turned off. All of them relied on parts of the app's window the plugin may not see (found with Canvas Arbor 0.15.5–0.15.7); they now use the canvas's own page.

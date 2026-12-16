@@ -39,7 +39,14 @@ test("numbered, nested and quoted tasks count; code blocks and plain brackets do
 
 test("count: open, done and the earliest due or scheduled day of the open tasks", () => {
 	const tasks = canvasTasks(canvas(text("a", "- [ ] a 📅 2026-12-10\n- [ ] b ⏳ 2026-12-05\n- [x] c 📅 2026-12-01\n- [ ] d")));
-	assert.deepEqual(countTasks(tasks), { open: 3, done: 1, due: "2026-12-05" });
+	assert.deepEqual(countTasks(tasks), { open: 3, done: 1, due: "2026-12-05", wake: null });
+});
+
+test("count: a canvas wakes on its earliest start date, only when every open task has one", () => {
+	const all = canvasTasks(canvas(text("a", "- [ ] a 🛫 2027-11-10\n- [ ] b 🛫 2027-03-01\n- [x] c")));
+	assert.equal(countTasks(all).wake, "2027-03-01");
+	const one = canvasTasks(canvas(text("a", "- [ ] a 🛫 2027-11-10\n- [ ] b")));
+	assert.equal(countTasks(one).wake, null, "b can be done now");
 });
 
 test("a canvas that is not valid JSON has no tasks", () => {

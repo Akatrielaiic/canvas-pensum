@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, sectionSubpath } from "../src/capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath } from "../src/capture.ts";
 
 const task = "- [ ] call back";
 
@@ -90,4 +90,29 @@ test("without day headings: first in the section; an empty section before anothe
 test("a heading inside a code block is not the section", () => {
 	const note = "```\n## Tasks\n```\n";
 	assert.equal(insertInSection(note, "## Tasks", sectionTask, null), "```\n## Tasks\n```\n\n## Tasks\n- [ ] send F24\n");
+});
+
+test("reminders: when they come back, as typed", () => {
+	const today = "2026-12-16";
+	const cases: [string, string | null][] = [
+		["2027-11-10", "2027-11-10"],
+		["+3d", "2026-12-19"],
+		["+3g", "2026-12-19"],
+		["+2w", "2026-12-30"],
+		["+1m", "2027-01-16"],
+		["novembre", "2027-11-01"],
+		["10 nov", "2027-11-10"],
+		["Nov 10", "2027-11-10"],
+		["17 dic", "2026-12-17"],
+		["dicembre", "2027-12-01"], // the 1st of this month is past
+		["dicembre 2027", "2027-12-01"],
+		["2027-02-31", null],
+		["31 nov", null],
+		["2026-12-16", null], // today is not later
+		["+0d", null],
+		["domani", null],
+	];
+	for (const [typed, day] of cases) assert.equal(parseWhen(typed, today), day, typed);
+	assert.equal(parseWhen("+1m", "2027-01-31"), "2027-02-28", "the end of a shorter month");
+	assert.equal(reminderLine(" call Anna ", "2027-11-10"), "- [ ] call Anna 🛫 2027-11-10");
 });

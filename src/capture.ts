@@ -98,3 +98,69 @@ export function insertInSection(content: string, section: string, line: string, 
 	}
 	return head + lines.join("\n");
 }
+
+/** A reminder: a task that can't start before `day` (the Tasks plugin's 🛫 start date). */
+export const reminderLine = (text: string, day: string) => `- [ ] ${text.trim()} 🛫 ${day}`;
+
+const MONTHS = [
+	["gen", "jan"],
+	["feb"],
+	["mar"],
+	["apr"],
+	["mag", "may"],
+	["giu", "jun"],
+	["lug", "jul"],
+	["ago", "aug"],
+	["set", "sep"],
+	["ott", "oct"],
+	["nov"],
+	["dic", "dec"],
+];
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+/**
+ * When a reminder comes back, as typed: "2027-11-10", "+3d" / "+3g" (days), "+2w" / "+2s"
+ * (weeks), "+1m" (months), or a month, in Italian or English, with an optional day: "novembre",
+ * "10 nov", "nov 10". A month alone means its first day; a month and day already past this year
+ * mean next year. `today` is YYYY-MM-DD. Null if it can't be read, or isn't after today.
+ */
+export function parseWhen(input: string, today: string): string | null {
+	const text = input.trim().toLowerCase();
+	const [y, m, d] = today.split("-").map(Number);
+	const now = new Date(Date.UTC(y, m - 1, d));
+	let day: Date | null = null;
+
+	const exact = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+	const rel = text.match(/^\+\s*(\d+)\s*([dgwsm])/);
+	const words = text.match(/^(?:(\d{1,2})\s+)?([a-zà]+)\.?(?:\s+(\d{1,2}))?(?:\s+(\d{4}))?$/);
+	if (exact) {
+		day = new Date(Date.UTC(+exact[1], +exact[2] - 1, +exact[3]));
+		if (day.getUTCMonth() !== +exact[2] - 1) return null; // 2027-02-31
+	} else if (rel) {
+		const n = +rel[1];
+		day = new Date(now);
+		if (rel[2] === "d" || rel[2] === "g") day.setUTCDate(day.getUTCDate() + n);
+		else if (rel[2] === "w" || rel[2] === "s") day.setUTCDate(day.getUTCDate() + 7 * n);
+		else {
+			day.setUTCMonth(day.getUTCMonth() + n);
+			if (day.getUTCDate() !== d) day.setUTCDate(0); // 31 Jan + 1 month: the end of February
+		}
+	} else if (words) {
+		const month = MONTHS.findIndex((names) => names.some((name) => words[2].startsWith(name)));
+		if (month < 0) return null;
+		const date = +(words[1] ?? words[3] ?? 1);
+		let year = words[4] ? +words[4] : y;
+		const make = () => new Date(Date.UTC(year, month, date));
+		day = make();
+		if (day.getUTCMonth() !== month) return null; // 31 nov
+		if (!words[4] && iso(day) <= today) {
+			year++;
+			day = make();
+		}
+	}
+	if (!day) return null;
+	const out = iso(day);
+	return out > today ? out : null;
+}

@@ -16,6 +16,8 @@ export interface CanvasPensumSettings {
 	canvasPreview: boolean;
 	autoSync: boolean;
 	onComplete: "mark" | "move" | "remove";
+	/** Notes whose open tasks all start later (🛫) wait in the Later zone. */
+	laterZone: boolean;
 	growZones: boolean;
 	/** Cards and zones glide to their new place instead of jumping. */
 	animate: boolean;
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	canvasPreview: true,
 	autoSync: true,
 	onComplete: "move",
+	laterZone: true,
 	growZones: true,
 	animate: true,
 	inheritZoneColor: true,
@@ -187,6 +190,18 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 						s.onComplete = v as CanvasPensumSettings["onComplete"];
 						await save();
 					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Later zone")
+			.setDesc(
+				"A note whose open tasks all have a start date (🛫) still to come waits in the 🛫 Later zone, soonest first, and comes back to the Inbox on that day. “Remind me…” writes such a task. For notes it needs the Tasks plugin; tasks in other canvases work without it.",
+			)
+			.addToggle((t) =>
+				t.setValue(s.laterZone).onChange(async (v) => {
+					s.laterZone = v;
+					await save();
+				}),
 			);
 
 		new Setting(containerEl)

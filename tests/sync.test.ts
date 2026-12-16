@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CanvasData } from "../src/canvas.ts";
-import { DONE_ID, INBOX_ID, addMapZone, addZone, linkZonesTo, moveToZone, syncDesk, zonesOrbitInbox } from "../src/sync.ts";
+import { DONE_ID, INBOX_ID, LATER_ID, addMapZone, addZone, linkZonesTo, moveToZone, syncDesk, zonesOrbitInbox } from "../src/sync.ts";
 import { centreInside, computeZones } from "../src/zones.ts";
 import { contains, empty, grow, move, noOverlaps, note, opts, overlap } from "./helpers.ts";
 
@@ -438,4 +438,41 @@ test("a card added by hand keeps the section it shows", () => {
 	const data: CanvasData = { nodes: [{ id: "mine", type: "file", file: "a.md", subpath: "#Other", x: 0, y: 0, width: 400, height: 400 }], edges: [] };
 	const r = syncDesk(data, [note("a.md")], { ...opts, section: { subpath: "#Tasks", has: () => true } });
 	assert.equal(r.data.nodes.find((x) => x.id === "mine")?.subpath, "#Other");
+});
+
+test("later: a note with only future tasks waits in Later, sorted, and comes back to the Inbox on its day", () => {
+	const later = (today: string) => ({ ...move, later: { label: "Later", today } });
+	const wake = (path: string, day: string | null) => ({ ...note(path), wake: day });
+	const notes = [wake("a.md", null), wake("nov.md", "2027-11-01"), wake("mar.md", "2027-03-01")];
+	const first = syncDesk(empty(), notes, later("2026-12-16"));
+	const zone = first.data.nodes.find((n) => n.id === LATER_ID)!;
+	const get = (r: typeof first, p: string) => r.data.nodes.find((n) => n.file === p)!;
+	assert.ok(centreInside(get(first, "a.md"), first.data.nodes.find((n) => n.id === INBOX_ID)!), "a can be done now: Inbox");
+	assert.ok(centreInside(get(first, "mar.md"), zone) && centreInside(get(first, "nov.md"), zone), "the others wait");
+	assert.ok(get(first, "mar.md").x < get(first, "nov.md").x, "soonest first");
+	assert.equal(syncDesk(first.data, notes, later("2026-12-16")).changed, false, "a second sync changes nothing");
+
+	// A normal task added to nov.md: it comes back. Ticked again: it goes back to Later, sorted.
+	const busy = syncDesk(first.data, [notes[0], wake("nov.md", null), notes[2]], later("2026-12-16"));
+	const inbox = busy.data.nodes.find((n) => n.id === INBOX_ID)!;
+	assert.ok(centreInside(get(busy, "nov.md"), inbox));
+	const asleep = syncDesk(busy.data, notes, later("2026-12-17"));
+	const z = asleep.data.nodes.find((n) => n.id === LATER_ID)!;
+	assert.ok(centreInside(get(asleep, "nov.md"), z));
+	assert.ok(get(asleep, "mar.md").x < get(asleep, "nov.md").x || get(asleep, "mar.md").y < get(asleep, "nov.md").y);
+
+	// Its day comes: back to the Inbox. A card dragged to another zone is fetched from there too.
+	const march = syncDesk(asleep.data, notes, later("2027-03-01"));
+	assert.ok(centreInside(get(march, "mar.md"), march.data.nodes.find((n) => n.id === INBOX_ID)!));
+	assert.ok(centreInside(get(march, "nov.md"), march.data.nodes.find((n) => n.id === LATER_ID)!));
+	noOverlaps(march.data.nodes.filter((n) => n.type === "file"));
+});
+
+test("later: without the option nothing moves, and a finished note leaves Later for Done", () => {
+	const notes = [{ ...note("nov.md"), wake: "2027-11-01" }];
+	const off = syncDesk(empty(), notes, move);
+	assert.ok(!off.data.nodes.some((n) => n.id === LATER_ID));
+	const on = syncDesk(empty(), notes, { ...move, later: { label: "Later", today: "2026-12-16" } });
+	const done = syncDesk(on.data, [note("nov.md", 0, 1)], { ...move, later: { label: "Later", today: "2026-12-16" } });
+	assert.ok(centreInside(done.data.nodes.find((n) => n.file === "nov.md")!, done.data.nodes.find((n) => n.id === DONE_ID)!));
 });

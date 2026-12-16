@@ -2,7 +2,7 @@ import { type App, TFile, getAllTags } from "obsidian";
 import type { CanvasPensumSettings } from "./settings.ts";
 import type { TaskNote } from "./sync.ts";
 import { getTasksPlugin, tasksReady } from "./tasks-plugin.ts";
-import { type CanvasTask, DONE_MARKS, canvasHasTag, canvasTasks, countTasks } from "./canvas-tasks.ts";
+import { type CanvasTask, DONE_MARKS, canvasHasTag, canvasTasks, countTasks, wakeDay } from "./canvas-tasks.ts";
 
 function excludedFolders(settings: CanvasPensumSettings): string[] {
 	return settings.excludeFolders
@@ -37,6 +37,7 @@ export function scanVault(app: App, settings: CanvasPensumSettings): TaskNote[] 
 	if (tasks) {
 		if (!tasksReady(tasks)) return null;
 		const byPath = new Map<string, TaskNote>();
+		const starts = new Map<string, (string | null)[]>();
 		for (const task of tasks.getTasks()) {
 			const path = task.path ?? task.taskLocation?.path;
 			if (!path) continue;
@@ -51,7 +52,11 @@ export function scanVault(app: App, settings: CanvasPensumSettings): TaskNote[] 
 				const day = date?.format("YYYY-MM-DD");
 				if (day && (!note.due || day < note.due)) note.due = day;
 			}
+			const list = starts.get(path) ?? [];
+			list.push(task.startDate?.format("YYYY-MM-DD") ?? null);
+			starts.set(path, list);
 		}
+		for (const note of byPath.values()) note.wake = wakeDay(starts.get(note.path) ?? []);
 		return [...byPath.values()].filter((note) => {
 			const file = app.vault.getAbstractFileByPath(note.path);
 			return file instanceof TFile && allowed(file);

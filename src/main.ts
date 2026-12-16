@@ -21,7 +21,7 @@ import {
 	setTooltip,
 } from "obsidian";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, sectionSubpath } from "./capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath } from "./capture.ts";
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
 import { type CanvasCache, scanCanvases, scanVault } from "./scanner.ts";
 import { installCanvasCards } from "./canvas-card.ts";
@@ -67,6 +67,7 @@ function guideText(addTask: string, moveToZone: string): string {
 		"- **Inbox**: new cards arrive there. Drag them wherever you like.",
 		`- **Zones**: named groups, like *Today* or *Waiting*. Select cards and use *Move to zone…*${key(moveToZone)}; type a new name to create a zone. A zone wraps its cards and gives them its colour.`,
 		"- **Zone map**: zones joined to the Inbox by arrows sit around it, evenly spaced, and make room for each other as they grow. Select a zone and press Shift+Tab for a zone beside it, Shift+Enter for one below it; Alt+Up / Alt+Down move it round the Inbox.",
+		"- **🛫 Later**: a note whose open tasks all start on a day still to come (`🛫 2027-11-10`) waits there, soonest first, and comes back to the Inbox on that day. *Remind me…* in a card's menu writes such a task.",
 		"- **Done**: when a note has no open tasks left, its card turns green and moves there. Delete cards from Done freely: the notes stay.",
 		`- **New task**: *Add task to a note*${key(addTask)}, or the button among the canvas controls. Pick a note and type.`,
 		"- **Arrows**: cards joined by arrows travel together.",
@@ -197,6 +198,12 @@ export default class CanvasPensumPlugin extends Plugin {
 			// through the view's own scope, and the settings offer to bind it everywhere.
 			callback: () => this.addTaskToNote(),
 		});
+		this.addCommand({
+			id: "remind-me",
+			name: "Remind me…",
+			icon: "plane-takeoff",
+			callback: () => new NotePicker(this.app, this.selectedNote(), (pick) => this.remindIn(pick)).open(),
+		});
 		this.addCommand({ id: "add-guide", name: "Add the guide card", callback: () => this.addGuide() });
 		this.addCommand({ id: "new-zone", name: "New zone", callback: () => this.newZone() });
 		this.addCommand({ id: "arrange-zones", name: "Arrange zones around Inbox", callback: () => this.arrangeZones() });
@@ -226,6 +233,12 @@ export default class CanvasPensumPlugin extends Plugin {
 							.setTitle("Add task to this note")
 							.setIcon("list-plus")
 							.onClick(() => this.captureTo(note, true)),
+					);
+					menu.addItem((item) =>
+						item
+							.setTitle("Remind me…")
+							.setIcon("plane-takeoff")
+							.onClick(() => this.remindIn(note)),
 					);
 				}
 				addMenuItem(menu, [node.id]);
@@ -720,6 +733,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				inheritZoneColor: this.settings.inheritZoneColor,
 				onComplete: this.settings.onComplete,
 				doneColor: "4",
+				later: this.settings.laterZone ? { label: "🛫 Later", today: moment().format("YYYY-MM-DD") } : undefined,
 				today: this.settings.colorByDue && getTasksPlugin(this.app) ? moment().format("YYYY-MM-DD") : undefined,
 				exists: (p) => this.app.vault.getAbstractFileByPath(p) instanceof TFile,
 				section: this.taskSection(),
@@ -871,11 +885,21 @@ export default class CanvasPensumPlugin extends Plugin {
 		new NotePicker(this.app, this.selectedNote(), (pick) => this.captureTo(pick, onDesk)).open();
 	}
 
-	/** Adds a task to a note, as above (a name creates the note). `onDesk`: type it in the card. */
-	private async captureTo(pick: TFile | string, onDesk: boolean) {
+	/** A reminder in a note (a name creates it): a task with a start date, asked for in a box. */
+	private async remindIn(pick: TFile | string) {
+		const name = typeof pick === "string" ? pick : pick.basename;
+		const line = await promptReminder(this.app, name);
+		if (line) await this.captureTo(pick, false, line);
+	}
+
+	/**
+	 * Adds a task to a note, as above (a name creates the note). `onDesk`: type it in the card.
+	 * `given`: this task line, written as it is.
+	 */
+	private async captureTo(pick: TFile | string, onDesk: boolean, given?: string) {
 		try {
 			const name = typeof pick === "string" ? pick : pick.basename;
-			const line = onDesk ? "- [ ] " : await promptTaskLine(this.app, `Task for ${name}`);
+			const line = given ?? (onDesk ? "- [ ] " : await promptTaskLine(this.app, `Task for ${name}`));
 			if (!line) return;
 			const heading = this.settings.captureDate ? `### [[${moment().format(this.settings.captureDateFormat || "YYYY-MM-DD")}]]` : null;
 			const section = parseSection(this.settings.taskSection) ? this.settings.taskSection : null;
@@ -898,6 +922,7 @@ export default class CanvasPensumPlugin extends Plugin {
 
 			if (!onDesk) {
 				new Notice(`Task added to ${file.basename}`);
+				if (given) await this.sync(false); // a reminder: its card goes to Later now
 				return;
 			}
 			// An empty task may not count as a task yet: hold the card on the desk meanwhile.
@@ -1011,6 +1036,50 @@ function promptTaskLine(app: App, title = "Add task"): Promise<string> {
 		});
 		new Setting(modal.contentEl).addButton((b) => b.setButtonText("Add").setCta().onClick(submit));
 		modal.onClose = () => resolve(submitted && text.trim() ? `- [ ] ${text.trim()}` : "");
+		modal.open();
+	});
+}
+
+/** A reminder for a note: what, and from when (see parseWhen). "" if cancelled. */
+function promptReminder(app: App, name: string): Promise<string> {
+	return new Promise((resolve) => {
+		const modal = new Modal(app);
+		let text = "";
+		let when = "";
+		let submitted = false;
+		const today = () => moment().format("YYYY-MM-DD");
+		const day = () => parseWhen(when, today());
+		const submit = () => {
+			if (!text.trim() || !day()) return;
+			submitted = true;
+			modal.close();
+		};
+		const enter = (input: HTMLInputElement) =>
+			input.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" && !e.isComposing) submit();
+			});
+		modal.titleEl.setText(`Reminder in ${name}`);
+		new Setting(modal.contentEl).setName("Task").addText((t) => {
+			t.inputEl.addClass("pensum-task-input");
+			t.onChange((v) => (text = v));
+			enter(t.inputEl);
+			window.setTimeout(() => t.inputEl.focus());
+		});
+		const whenSetting = new Setting(modal.contentEl).setName("From").setDesc("2027-11-10, +3d, +2w, +1m, novembre, 10 nov…");
+		whenSetting.addText((t) => {
+			t.setPlaceholder("+1w");
+			t.onChange((v) => {
+				when = v;
+				const d = day();
+				whenSetting.setDesc(d ? moment(d).format("dddd D MMMM YYYY") : v.trim() ? "Not a day to come" : "2027-11-10, +3d, +2w, +1m, novembre, 10 nov…");
+			});
+			enter(t.inputEl);
+		});
+		new Setting(modal.contentEl).addButton((b) => b.setButtonText("Remind me").setCta().onClick(submit));
+		modal.onClose = () => {
+			const d = day();
+			resolve(submitted && text.trim() && d ? reminderLine(text, d) : "");
+		};
 		modal.open();
 	});
 }

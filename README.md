@@ -95,6 +95,16 @@ A zone is a named group on the Pensatorium (`Today`, `This week`, `Waiting`…).
 - Cards and zones glide to their new place (about 0.2 s) instead of jumping, with their arrows attached. Turn it off with *Animate moves* in the settings; it is off when your system asks for reduced motion.
 - Give a zone a colour and its cards take it. Done (green) and due-date colours win over the zone's; a colour you set on a card by hand is kept, unless it matches a zone colour.
 
+### Later: reminders for the future
+
+A note whose open tasks **all** have a start date still to come (the Tasks plugin's `🛫 2027-11-10`) has nothing to do now: its card waits in the **🛫 Later** zone, from wherever it was, sorted by the day it comes back, soonest first. On that day (checked when the Pensatorium opens and every hour) it goes back to the Inbox.
+
+- Add a task without a start date to the note and its card comes back to the Inbox at once; tick it and, with only future tasks left, the card goes back to Later. With nothing open, it goes to Done as usual.
+- **Remind me…** in a card's menu (or the command, which asks for the note; type a new name to create one) asks what and from when, and writes `- [ ] what 🛫 day` in the note's task section. *From when* takes a date (`2027-11-10`), a delay (`+3d`, `+2w`, `+1m`; `g` and `s` work too) or a month, in English or Italian, with an optional day (`novembre`, `10 nov`).
+- A reminder belongs to a note: a note with several reminders comes back on the earliest. For reminders on their own, give each one its own note.
+- Later is kept in order, so cards dragged around inside it go back to their place. A card dragged out of it stays where you put it until the next change in its note.
+- Turn it off with *Later zone* in the settings. For notes it needs the Tasks plugin, which reads the dates; tasks in the text cards of other canvases work without it.
+
 With *Write zone to note property* enabled, the label of the group a card sits in is written to the note as `pensum-zone: Today`, so your layout can be queried from Bases, Dataview or search.
 
 ### Finding your way

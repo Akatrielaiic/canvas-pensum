@@ -22,6 +22,8 @@ export interface CanvasTaskCount {
 	done: number;
 	/** Earliest due/scheduled day among the open tasks (Tasks emoji format), as YYYY-MM-DD. */
 	due: string | null;
+	/** When every open task has a start date (🛫): the earliest, as YYYY-MM-DD. Null otherwise. */
+	wake: string | null;
 }
 
 export const DONE_MARKS = new Set(["x", "X", "-"]);
@@ -30,6 +32,8 @@ const TASK = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)(.)(\](?:\s+|$))(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 /** Tasks plugin dates: 📅 due, ⏳ scheduled. */
 const DUE = /(?:📅|⏳)️?\s*(\d{4}-\d{2}-\d{2})/gu;
+/** Tasks plugin start date: 🛫. */
+const START = /🛫️?\s*(\d{4}-\d{2}-\d{2})/u;
 
 function parse(raw: string): CanvasData | null {
 	try {
@@ -70,7 +74,8 @@ export function canvasTasks(raw: string): CanvasTask[] {
 }
 
 export function countTasks(tasks: CanvasTask[]): CanvasTaskCount {
-	const count: CanvasTaskCount = { open: 0, done: 0, due: null };
+	const count: CanvasTaskCount = { open: 0, done: 0, due: null, wake: null };
+	const starts: (string | null)[] = [];
 	for (const task of tasks) {
 		if (task.done) {
 			count.done++;
@@ -78,8 +83,19 @@ export function countTasks(tasks: CanvasTask[]): CanvasTaskCount {
 		}
 		count.open++;
 		for (const [, day] of task.text.matchAll(DUE)) if (!count.due || day < count.due) count.due = day;
+		starts.push(START.exec(task.text)?.[1] ?? null);
 	}
+	count.wake = wakeDay(starts);
 	return count;
+}
+
+/**
+ * The day a note "wakes": given the start date of each of its open tasks (null for none), the
+ * earliest one when every task has one, else null (something can be done now, whatever the dates).
+ */
+export function wakeDay(starts: (string | null)[]): string | null {
+	if (!starts.length || starts.some((s) => !s)) return null;
+	return (starts as string[]).reduce((a, b) => (b < a ? b : a));
 }
 
 /** Whether a tag (like "#todo") is written in one of the canvas's text cards. */

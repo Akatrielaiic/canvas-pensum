@@ -18,6 +18,8 @@ export interface TasksTask {
 	isDone: boolean;
 	dueDate?: DateLike | null;
 	scheduledDate?: DateLike | null;
+	/** 🛫: the task can't start before this day. */
+	startDate?: DateLike | null;
 }
 
 export interface TasksPlugin {
