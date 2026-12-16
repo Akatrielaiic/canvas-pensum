@@ -26,32 +26,42 @@ export type Stamps = Map<string, DoneStamp[]>;
  * tasks ticked or reopened since then are collected there, for their done dates.
  */
 export async function scanVault(app: App, settings: CanvasPensumSettings, cache: NoteCache, stamps?: Stamps, today?: string): Promise<TaskNote[]> {
-	const excluded = excludedFolders(settings);
-	const tag = requiredTag(settings);
 	const notes: TaskNote[] = [];
 	const seen = new Set<string>();
 	for (const file of app.vault.getMarkdownFiles()) {
-		const meta = app.metadataCache.getFileCache(file);
-		if (!meta?.listItems?.some((item) => item.task !== undefined)) continue;
-		if (inFolders(file.path, excluded)) continue;
-		if (meta.frontmatter?.pensum === false) continue; // per-note opt-out
-		if (tag !== "#" && !getAllTags(meta)?.some((t) => t.toLowerCase() === tag)) continue;
+		if (!readsNote(app, settings, file)) continue;
 		seen.add(file.path);
-		let entry = cache.get(file.path);
-		if (!entry || entry.mtime !== file.stat.mtime) {
-			const tasks = textTasks(await app.vault.cachedRead(file));
-			if (entry && stamps && today) {
-				const list = doneStamps(entry.tasks, tasks, today);
-				if (list.length) stamps.set(file.path, list);
-			}
-			entry = { mtime: file.stat.mtime, tasks };
-			cache.set(file.path, entry);
-		}
+		const entry = await readNote(app, file, cache, stamps, today);
 		const count = countTasks(entry.tasks);
 		if (count.open + count.done > 0) notes.push({ path: file.path, ...count });
 	}
 	for (const path of [...cache.keys()]) if (!seen.has(path)) cache.delete(path);
 	return notes;
+}
+
+/** Whether the Pensatorium reads this note: it has tasks, and isn't left out by the settings. */
+export function readsNote(app: App, settings: CanvasPensumSettings, file: TFile): boolean {
+	const meta = app.metadataCache.getFileCache(file);
+	if (!meta?.listItems?.some((item) => item.task !== undefined)) return false;
+	if (inFolders(file.path, excludedFolders(settings))) return false;
+	if (meta.frontmatter?.pensum === false) return false; // per-note opt-out
+	const tag = requiredTag(settings);
+	return tag === "#" || !!getAllTags(meta)?.some((t) => t.toLowerCase() === tag);
+}
+
+/** A note's tasks, read again if it changed since the last time; done dates to write go in `stamps`. */
+export async function readNote(app: App, file: TFile, cache: NoteCache, stamps?: Stamps, today?: string) {
+	let entry = cache.get(file.path);
+	if (!entry || entry.mtime !== file.stat.mtime) {
+		const tasks = textTasks(await app.vault.cachedRead(file));
+		if (entry && stamps && today) {
+			const list = doneStamps(entry.tasks, tasks, today);
+			if (list.length) stamps.set(file.path, list);
+		}
+		entry = { mtime: file.stat.mtime, tasks };
+		cache.set(file.path, entry);
+	}
+	return entry;
 }
 
 /** What was read from each canvas, by modification time, so an unchanged canvas is not read again. */

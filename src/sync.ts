@@ -116,13 +116,16 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 	};
 	const place = (node: CanvasNode, group: CanvasNode) => put([node], group);
 
-	const ensureGroup = (id: string, label: string, side: "below" | "right", color?: string): CanvasNode => {
+	const ensureGroup = (id: string, label: string, side: "below" | "right" | "under-done", color?: string): CanvasNode => {
 		const existing = data.nodes.find((n) => n.id === id && n.type === "group");
 		if (existing) return existing;
 		// First use, or the user deleted it: put a fresh one clear of everything else.
 		const all = data.nodes;
 		const minX = all.length ? Math.min(...all.map((n) => n.x)) : 0;
 		const minY = all.length ? Math.min(...all.map((n) => n.y)) : 0;
+		// Under Done, a little apart, when there is a Done zone: else to the right of everything.
+		const done = side === "under-done" ? all.find((n) => n.id === DONE_ID && n.type === "group") : undefined;
+		if (side === "under-done" && !done) side = "right";
 		const group: CanvasNode = {
 			id,
 			type: "group",
@@ -133,8 +136,13 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 			width: opts.columns * (opts.cardWidth + opts.gap) + opts.gap,
 			height: opts.cardHeight + opts.gap * 2,
 		};
+		if (done) {
+			group.x = done.x;
+			group.y = done.y + done.height + opts.gap * 4;
+		}
 		if (color) group.color = color;
-		const orbit = id !== INBOX_ID && zonesOrbitInbox(data);
+		// Later floats on its own, like a Done zone placed by hand: it is never in the zone map.
+		const orbit = id !== INBOX_ID && id !== LATER_ID && zonesOrbitInbox(data);
 		data.nodes.unshift(group); // groups first, so they render behind the cards
 		// Joined to the Inbox as a new zone would be: the lighter side, or balanced from five zones on.
 		if (orbit) joinZoneMap(data, INBOX_ID, id, opts, { newId });
@@ -142,7 +150,7 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 	};
 	const inbox = () => ensureGroup(INBOX_ID, opts.inboxLabel, "below");
 	const later = opts.later;
-	const laterZone = () => ensureGroup(LATER_ID, later?.label ?? "Later", "right", later?.color);
+	const laterZone = () => ensureGroup(LATER_ID, later?.label ?? "Later", "under-done", later?.color);
 	/** Whether a note has nothing to do before a day still to come. */
 	const asleep = (path: string) => {
 		const wake = open.get(path)?.wake;
@@ -205,10 +213,16 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 	//     back to the Inbox when something in it can be done. Cards hanging off it travel along,
 	//     except our own cards in another state. The zone is kept sorted by the day of return.
 	if (later) {
+		// Later is never in the zone map: an arrow from a zone to it (made by an earlier version,
+		// or by *Arrange zones around Inbox*) goes.
+		const zoneIds = new Set(data.nodes.filter((n) => n.type === "group").map((n) => n.id));
+		data.edges = data.edges.filter((e) => !(e.toNode === LATER_ID && zoneIds.has(e.fromNode)));
 		const subtree = subtrees(data);
 		const ours = (n: CanvasNode) => n.type === "file" && !!n.file && n.id.startsWith(MANAGED_PREFIX);
 		const sleeping = (n: CanvasNode) => ours(n) && open.has(n.file as string) && asleep(n.file as string);
 		let zone = data.nodes.find((n) => n.id === LATER_ID && n.type === "group");
+		// Its colour, given to a Later zone made before it had one; a colour picked by hand stays.
+		if (zone && later.color && !zone.color) zone.color = later.color;
 		for (const node of ourCards()) {
 			if (!open.has(node.file)) continue; // finished: Done's business
 			const inside = !!zone && centreInside(node, zone);

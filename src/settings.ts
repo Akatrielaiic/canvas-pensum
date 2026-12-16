@@ -253,7 +253,7 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Done date")
-			.setDesc("A task you tick gets the day, like ✅ 2026-12-16; untick it and the date goes. In the notes and canvases the Pensatorium reads.")
+			.setDesc("A task you tick gets the day, like ✅ 2026-12-16; untick it and the date goes. In the notes and canvases the Pensatorium reads. Tip: bind Alt+Enter to Obsidian's own “Toggle checkbox status” (Settings → Hotkeys) to make and tick tasks from the keyboard.")
 			.addToggle((t) =>
 				t.setValue(s.doneDate).onChange(async (v) => {
 					s.doneDate = v;

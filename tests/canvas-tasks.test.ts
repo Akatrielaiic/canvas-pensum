@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { serializeCanvas } from "../src/canvas.ts";
-import { canvasHasTag, canvasTasks, countTasks, doneStamps, stampCanvas, stampText, textTasks, toggleInCanvas, toggleInText } from "../src/canvas-tasks.ts";
+import { canvasHasTag, canvasTasks, countTasks, doneEdit, doneStamps, stampCanvas, stampText, textTasks, toggleInCanvas, toggleInText } from "../src/canvas-tasks.ts";
 
 const text = (id: string, body: string, x = 0, y = 0) => ({ id, type: "text", text: body, x, y, width: 200, height: 100 });
 const canvas = (...nodes: object[]) => serializeCanvas({ nodes: nodes as never, edges: [] });
@@ -106,4 +106,17 @@ test("done dates in a canvas's text cards", () => {
 	const stamps = doneStamps(canvasTasks(raw), canvasTasks(ticked), "2026-12-16");
 	const out = stampCanvas(ticked, stamps, (d) => JSON.stringify(d));
 	assert.equal(canvasTasks(out!)[0].text, "one ✅ 2026-12-16");
+});
+
+test("done dates in the editor: one line ticked or unticked", () => {
+	const today = "2026-12-16";
+	const apply = (line: string, e: ReturnType<typeof doneEdit>) => (e ? line.slice(0, e.from) + e.insert + line.slice(e.to) : line);
+	const tick = (a: string, b: string) => apply(b, doneEdit(a, b, today));
+	assert.equal(tick("- [ ] call Anna", "- [x] call Anna"), "- [x] call Anna ✅ 2026-12-16");
+	assert.equal(tick("- [ ] call Anna ^b1", "- [x] call Anna ^b1"), "- [x] call Anna ✅ 2026-12-16 ^b1");
+	assert.equal(tick("- [x] call Anna ✅ 2026-12-01", "- [ ] call Anna ✅ 2026-12-01"), "- [ ] call Anna");
+	assert.equal(doneEdit("- [ ] a", "- [x] b", today), null, "a different task");
+	assert.equal(doneEdit("- [ ] a", "- [-] a", today), null, "cancelled");
+	assert.equal(doneEdit("- [ ] a", "- [ ] ab", today), null, "just typing");
+	assert.equal(doneEdit("- [x] a ✅ 2026-12-01", "- [X] a ✅ 2026-12-01", today), null);
 });

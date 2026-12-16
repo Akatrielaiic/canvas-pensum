@@ -464,3 +464,22 @@ test("later: without the option nothing moves, and a finished note leaves Later 
 	const done = syncDesk(on.data, [note("nov.md", 0, 1)], { ...move, later: { label: "Later", today: "2026-12-16" } });
 	assert.ok(centreInside(done.data.nodes.find((n) => n.file === "nov.md")!, done.data.nodes.find((n) => n.id === DONE_ID)!));
 });
+
+test("later: floats on its own, under Done, with its colour; an arrow to it from a zone goes", () => {
+	const o = { ...move, later: { label: "Later", today: "2026-12-16", color: "5" } };
+	const start = syncDesk(empty(), [note("a.md")], o);
+	const first = syncDesk(start.data, [note("a.md", 0, 1)], o); // a new desk: Done joins the Inbox
+	const withLater = syncDesk(first.data, [note("a.md", 0, 1), { ...note("b.md"), wake: "2027-11-01" }], o);
+	const later = withLater.data.nodes.find((n) => n.id === LATER_ID)!;
+	const done = withLater.data.nodes.find((n) => n.id === DONE_ID)!;
+	assert.equal(later.color, "5");
+	assert.ok(!withLater.data.edges.some((e) => e.toNode === LATER_ID), "not in the zone map");
+	assert.ok(withLater.data.edges.some((e) => e.toNode === DONE_ID), "Done still is");
+	assert.ok(later.y >= done.y + done.height && Math.abs(later.x - done.x) < 1, "under Done");
+
+	withLater.data.edges.push({ id: "st-old", fromNode: INBOX_ID, toNode: LATER_ID });
+	delete later.color;
+	const fixed = syncDesk(withLater.data, [note("a.md", 0, 1), { ...note("b.md"), wake: "2027-11-01" }], o);
+	assert.ok(!fixed.data.edges.some((e) => e.toNode === LATER_ID));
+	assert.equal(fixed.data.nodes.find((n) => n.id === LATER_ID)!.color, "5");
+});

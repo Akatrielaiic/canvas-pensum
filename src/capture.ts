@@ -184,3 +184,16 @@ export function parseWhen(input: string, today: string): string | null {
 	const out = iso(day);
 	return out > today ? out : null;
 }
+
+/**
+ * Whether a note's tasks are all in its task section, so its card can show only that: the note
+ * has the section's heading, and every task line (`taskLines`, 0-based) lies under it, before
+ * the next heading of the same level or higher.
+ */
+export function tasksInSection(headings: { level: number; heading: string; line: number }[], taskLines: number[], section: { level: number; text: string }): boolean {
+	const at = headings.findIndex((h) => h.level === section.level && h.heading.trim() === section.text);
+	if (at < 0) return false;
+	const start = headings[at].line;
+	const end = headings.slice(at + 1).find((h) => h.level <= section.level)?.line ?? Infinity;
+	return taskLines.every((line) => line > start && line < end);
+}

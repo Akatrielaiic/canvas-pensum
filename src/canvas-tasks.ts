@@ -167,6 +167,26 @@ export function stampText(content: string, stamps: DoneStamp[]): string {
 	return lines.join("\n");
 }
 
+/**
+ * The done date for one line just edited in an editor (a box ticked or unticked there): where to
+ * write what, inside the new line, or null when there is nothing to do. Ticked: " ✅ today" at the
+ * end (before a block id); unticked: its date taken away. The rest of the task must be unchanged.
+ */
+export function doneEdit(before: string, after: string, today: string): { from: number; to: number; insert: string } | null {
+	const a = TASK.exec(before);
+	const b = TASK.exec(after);
+	if (!a || !b || a[2] === b[2]) return null;
+	if (a[4].replace(DONE_DATE, "").trim() !== b[4].replace(DONE_DATE, "").trim()) return null;
+	const date = DONE_DATE.exec(after);
+	if (TICKED.has(b[2]) && !DONE_MARKS.has(a[2]) && !date) {
+		const id = after.match(/\s+\^[\w-]+\s*$/)?.[0] ?? "";
+		const end = after.slice(0, after.length - id.length).replace(/\s+$/, "").length;
+		return { from: end, to: end, insert: ` ✅ ${today}` };
+	}
+	if (TICKED.has(a[2]) && !DONE_MARKS.has(b[2]) && date) return { from: date.index, to: date.index + date[0].length, insert: "" };
+	return null;
+}
+
 /** The canvas file with done dates written in its text cards; null if nothing could be. */
 export function stampCanvas(raw: string, stamps: DoneStamp[], serialize: (data: CanvasData) => string): string | null {
 	const data = parse(raw);

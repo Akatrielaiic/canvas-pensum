@@ -50,7 +50,7 @@ What the note is about, contacts, agreements…
 - [ ] Send the F24
 ```
 
-New tasks go under that heading, grouped by day; a note without it gets it at the end. On the Pensatorium, the card of a note with that heading shows only the section, under the note's name, so the desk shows tasks and the note keeps its information on top. Tasks written outside the section still count, but the card doesn't show them. Empty the setting to put tasks at the top of the note and show whole notes, as before.
+New tasks go under that heading, grouped by day; a note without it gets it at the end. On the Pensatorium, the card of a note with that heading shows only the section, under the note's name, so the desk shows tasks and the note keeps its information on top. When a task is written outside the section too, the card shows the whole note, so no task is hidden. Empty the setting to put tasks at the top of the note and show whole notes, as before.
 
 ### Tasks in other canvases
 
@@ -68,7 +68,9 @@ To add tasks from anywhere in Obsidian, press *Use ⇧⌘A everywhere* in the se
 
 ### Done dates
 
-A task you tick gets the day it was done at its end, `✅ 2026-12-16`; untick it and the date goes. It works wherever you tick it (a note, a card, another canvas), in the notes and canvases the Pensatorium reads, a couple of seconds later (with *Sync automatically* on). Turn it off with *Done date* in the settings.
+A task you tick gets the day it was done at its end, `✅ 2026-12-16`; untick it and the date goes. It works wherever you tick it (a note, a card, another canvas), in the notes and canvases the Pensatorium reads. While you write, the date comes in the same edit as the tick (one undo takes both away); ticked in reading view or on a card, it follows as soon as the file is saved. Turn it off with *Done date* in the settings.
+
+> **Tip:** bind **Alt+Enter** to Obsidian's own *Toggle checkbox status* (Settings → Hotkeys). Pressed on a line, it makes it a task; pressed again, it ticks it, and the done date follows.
 
 No other plugin is needed. Dates are written as the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin writes them (`🛫`, `✅`), so they stay readable by it if you use it; Canvas Pensum doesn't rely on it.
 
@@ -93,9 +95,10 @@ A zone is a named group on the Pensatorium (`Today`, `This week`, `Waiting`…).
 
 ### Later: reminders for the future
 
-A note whose open tasks **all** have a start date still to come (`🛫 2027-11-10`, as the Tasks plugin writes it) has nothing to do now: its card waits in the **🛫 Later** zone, from wherever it was, sorted by the day it comes back, soonest first. On that day (checked when the Pensatorium opens and every hour) it goes back to the Inbox.
+A note whose open tasks **all** have a start date still to come (`🛫 2027-11-10`, as the Tasks plugin writes it) has nothing to do now: its card waits in the **🛫 Later** zone (cyan, like the plane; it floats on its own under Done and is never joined to the Inbox), from wherever it was, sorted by the day it comes back, soonest first. On that day (checked when the Pensatorium opens and every hour) it goes back to the Inbox.
 
 - Add a task without a start date to the note and its card comes back to the Inbox at once; tick it and, with only future tasks left, the card goes back to Later. With nothing open, it goes to Done as usual.
+- **Add task to a note** (Cmd/Ctrl+Shift+A away from the Pensatorium) and **Add task** have a second, optional field, *Remind me from*: fill it and the task gets that start date; leave it empty and it's an ordinary task.
 - **Remind me…** in a card's menu (or the command, which asks for the note; type a new name to create one) asks what and from when, and writes `- [ ] what 🛫 day` in the note's task section. *From when* takes a date (`2027-11-10`), a delay (`+3d`, `+2w`, `+1m`; `g` and `s` work too) or a month, in English or Italian, with an optional day (`novembre`, `10 nov`).
 - **Remind me: this task** (command) works while you write, in a note or in a card: the task the cursor is on gets its `🛫` date, asked for in a small box that takes the same dates. On a task that has one already, the box offers to change it, and left empty takes it away. A line that isn't a task yet becomes one. **Alt+R** does the same while you write (the key, whatever character it types); turn it off with *Alt+R for a reminder* in the settings and give the command a key of your own in *Settings → Hotkeys*.
 - A reminder belongs to a note: a note with several reminders comes back on the earliest. For reminders on their own, give each one its own note.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0
+
+- **🛫 Later floats on its own**, under Done, a little apart, and is cyan like the plane. It is never joined to the Inbox: an arrow to it from a zone (made by 0.18–0.19, or by *Arrange zones around Inbox*) goes.
+- **A card shows the whole note when a task is outside the task section**, so no task is hidden; only the section when they are all in it.
+- **Remind me from**, a second, optional field in the one-line box of *Add task to a note* (Cmd/Ctrl+Shift+A away from the Pensatorium) and *Add task*: filled, the task gets that start date; empty, nothing is added.
+- **Done dates at once.** While writing, the date comes in the same edit as the tick (one undo takes both), so there is no "changed outside" merge any more. Ticked in reading view or on a card, it follows as soon as the file is written, not at the next sync.
+- Tip in the settings and the README: bind Alt+Enter to Obsidian's *Toggle checkbox status*.
+
 ## 0.19.0
 
 - **No more Tasks plugin.** Canvas Pensum reads tasks and their dates itself and doesn't use Tasks any more, even when installed. Dates keep Tasks' format (`🛫`, `✅`), so the two stay compatible.

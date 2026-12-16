@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, withStart } from "../src/capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, tasksInSection, withStart } from "../src/capture.ts";
 
 const task = "- [ ] call back";
 
@@ -128,4 +128,20 @@ test("reminders: a start date set on, changed on, or taken off one line", () => 
 	assert.equal(withStart("> - [x] quoted", "2027-11-10"), "> - [x] quoted 🛫 2027-11-10");
 	assert.equal(startOf("- [ ] a 🛫 2027-11-10"), "2027-11-10");
 	assert.equal(startOf("- [ ] a"), null);
+});
+
+test("a card shows the task section only when every task is in it", () => {
+	const section = { level: 2, text: "Tasks" };
+	const headings = [
+		{ level: 1, heading: "Note", line: 0 },
+		{ level: 2, heading: "About", line: 2 },
+		{ level: 2, heading: "Tasks", line: 5 },
+		{ level: 3, heading: "[[2026-12-16]]", line: 6 },
+		{ level: 2, heading: "Links", line: 10 },
+	];
+	assert.equal(tasksInSection(headings, [7, 8], section), true, "under a day heading inside it");
+	assert.equal(tasksInSection(headings, [3, 7], section), false, "one under About");
+	assert.equal(tasksInSection(headings, [7, 11], section), false, "one after the section");
+	assert.equal(tasksInSection(headings.slice(0, 2), [3], section), false, "no section");
+	assert.equal(tasksInSection(headings.slice(0, 4), [7, 40], section), true, "the section runs to the end");
 });
