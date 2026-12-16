@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0
+
+- **Done is sorted**: the note finished last comes first (its latest `✅` date, then its last change, for notes finished the same day). Notes finished before done dates existed go last. Cards dragged around inside Done go back to their place.
+
 ## 0.20.1
 
 - Ticking a task while writing (Alt+Enter, a click) with the cursor on its line puts the cursor at the end, after the done date: Enter then starts a new task instead of taking the date down with it.

@@ -40,6 +40,10 @@ export interface TaskNote {
 	done: number;
 	/** When every open task has a start date (🛫): the earliest, as YYYY-MM-DD. */
 	wake?: string | null;
+	/** The latest done date (✅) among its ticked tasks, as YYYY-MM-DD. */
+	doneAt?: string | null;
+	/** When the note was last changed (ms): orders notes finished on the same day. */
+	mtime?: number;
 }
 
 export interface SyncOptions extends Layout {
@@ -115,6 +119,18 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 		for (const n of block) stay.set(n.id, { zone: group.id });
 	};
 	const place = (node: CanvasNode, group: CanvasNode) => put([node], group);
+	/**
+	 * Lays out the cards of a zone again, in order: each root card (with what hangs off it, but
+	 * `skip`) takes the zone's first free place in turn. Laid out the same every time, so a second
+	 * sync changes nothing.
+	 */
+	const sortZone = (zone: CanvasNode, roots: CanvasNode[], skip: (n: CanvasNode) => boolean) => {
+		const subtree = subtrees(data);
+		const blocks = roots.map((r) => subtree(r, skip));
+		const sorted = blocks.filter((b) => !blocks.some((o) => o !== b && o.includes(b[0])));
+		for (const b of sorted) for (const n of b) n.x += 1e7; // out of the way of each other
+		for (const b of sorted) put(b, zone);
+	};
 
 	const ensureGroup = (id: string, label: string, side: "below" | "right" | "under-done", color?: string): CanvasNode => {
 		const existing = data.nodes.find((n) => n.id === id && n.type === "group");
@@ -233,20 +249,30 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 				put(subtree(node, (n) => ours(n) && sleeping(n)), inbox());
 			}
 		}
-		// Sorted: soonest first, in reading order. Each sleeping card (with what hangs off it) is
-		// laid out again, in order, in the zone's first free places.
+		// Sorted: soonest first, in reading order.
 		if (zone) {
 			const z = zone;
 			const roots = ourCards()
 				.filter((n) => sleeping(n) && centreInside(n, z))
 				.sort((a, b) => (open.get(a.file)?.wake ?? "").localeCompare(open.get(b.file)?.wake ?? "") || a.file.localeCompare(b.file));
-			const blocks = roots.map((r) => subtree(r, (n) => ours(n) && !sleeping(n)));
-			const inOther = (r: CanvasNode) => blocks.some((b) => b[0] !== r && b.includes(r));
-			const sorted = blocks.filter((b) => !inOther(b[0]));
-			const far = 1e7;
-			for (const b of sorted) for (const n of b) n.x += far;
-			for (const b of sorted) put(b, z);
+			sortZone(z, roots, (n) => ours(n) && !sleeping(n));
 		}
+	}
+
+	// 3c. Done, sorted: the note finished last first (its latest ✅ date, then its last change).
+	const doneZone = opts.onComplete === "move" ? data.nodes.find((n) => n.id === DONE_ID && n.type === "group") : undefined;
+	if (doneZone) {
+		const byPath = new Map(notes.map((n) => [n.path, n]));
+		const ours = (n: CanvasNode) => n.type === "file" && !!n.file && n.id.startsWith(MANAGED_PREFIX);
+		const finished = (n: CanvasNode) => ours(n) && !open.has(n.file as string);
+		const roots = ourCards()
+			.filter((n) => finished(n) && centreInside(n, doneZone))
+			.sort((a, b) => {
+				const x = byPath.get(a.file);
+				const y = byPath.get(b.file);
+				return (y?.doneAt ?? "").localeCompare(x?.doneAt ?? "") || (y?.mtime ?? 0) - (x?.mtime ?? 0) || a.file.localeCompare(b.file);
+			});
+		sortZone(doneZone, roots, (n) => ours(n) && !finished(n));
 	}
 
 	// 4. Keep zones tidy: no overlapping cards, every zone wraps what belongs to it.

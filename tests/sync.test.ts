@@ -483,3 +483,20 @@ test("later: floats on its own, under Done, with its colour; an arrow to it from
 	assert.ok(!fixed.data.edges.some((e) => e.toNode === LATER_ID));
 	assert.equal(fixed.data.nodes.find((n) => n.id === LATER_ID)!.color, "5");
 });
+
+test("done: the note finished last comes first", () => {
+	const notes = ["a.md", "b.md", "c.md"].map((p) => note(p));
+	const first = syncDesk(empty(), notes, move);
+	const finished = [
+		{ ...note("a.md", 0, 1), doneAt: "2026-12-10", mtime: 5 },
+		{ ...note("b.md", 0, 1), doneAt: "2026-12-16", mtime: 1 },
+		{ ...note("c.md", 0, 1), doneAt: "2026-12-16", mtime: 9 }, // same day, changed later
+	];
+	const done = syncDesk(first.data, finished, move);
+	const order = done.data.nodes
+		.filter((n) => n.type === "file")
+		.sort((x, y) => x.y - y.y || x.x - y.x)
+		.map((n) => n.file);
+	assert.deepEqual(order, ["c.md", "b.md", "a.md"]);
+	assert.equal(syncDesk(done.data, finished, move).changed, false, "a second sync changes nothing");
+});

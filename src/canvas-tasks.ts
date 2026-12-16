@@ -24,6 +24,8 @@ export interface CanvasTaskCount {
 	done: number;
 	/** When every open task has a start date (🛫): the earliest, as YYYY-MM-DD. Null otherwise. */
 	wake: string | null;
+	/** The latest done date (✅) among the ticked tasks, as YYYY-MM-DD. Null if none has one. */
+	doneAt: string | null;
 }
 
 export const DONE_MARKS = new Set(["x", "X", "-"]);
@@ -34,6 +36,7 @@ const FENCE = /^\s*(```|~~~)/;
 const START = /🛫️?\s*(\d{4}-\d{2}-\d{2})/u;
 /** Done date, in the Tasks plugin's format: ✅ 2026-12-16. */
 const DONE_DATE = /\s*✅️?\s*\d{4}-\d{2}-\d{2}/u;
+const DONE_DAY = /✅️?\s*(\d{4}-\d{2}-\d{2})/u;
 /** Ticked, as opposed to cancelled ("-"): only these get a done date. */
 const TICKED = new Set(["x", "X"]);
 
@@ -78,11 +81,13 @@ export function canvasTasks(raw: string): CanvasTask[] {
 }
 
 export function countTasks(tasks: CanvasTask[]): CanvasTaskCount {
-	const count: CanvasTaskCount = { open: 0, done: 0, wake: null };
+	const count: CanvasTaskCount = { open: 0, done: 0, wake: null, doneAt: null };
 	const starts: (string | null)[] = [];
 	for (const task of tasks) {
 		if (task.done) {
 			count.done++;
+			const day = TICKED.has(task.mark) ? DONE_DAY.exec(task.text)?.[1] : undefined;
+			if (day && (!count.doneAt || day > count.doneAt)) count.doneAt = day;
 			continue;
 		}
 		count.open++;

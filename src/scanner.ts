@@ -33,7 +33,7 @@ export async function scanVault(app: App, settings: CanvasPensumSettings, cache:
 		seen.add(file.path);
 		const entry = await readNote(app, file, cache, stamps, today);
 		const count = countTasks(entry.tasks);
-		if (count.open + count.done > 0) notes.push({ path: file.path, ...count });
+		if (count.open + count.done > 0) notes.push({ path: file.path, ...count, mtime: file.stat.mtime });
 	}
 	for (const path of [...cache.keys()]) if (!seen.has(path)) cache.delete(path);
 	return notes;
@@ -93,7 +93,7 @@ export async function scanCanvases(app: App, settings: CanvasPensumSettings, des
 		}
 		if (!entry.tagged) continue;
 		const count = countTasks(entry.tasks);
-		if (count.open + count.done > 0) notes.push({ path: file.path, ...count });
+		if (count.open + count.done > 0) notes.push({ path: file.path, ...count, mtime: file.stat.mtime });
 	}
 	for (const path of [...cache.keys()]) if (!seen.has(path)) cache.delete(path);
 	return notes;

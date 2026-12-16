@@ -39,7 +39,7 @@ test("numbered, nested and quoted tasks count; code blocks and plain brackets do
 
 test("count: open and done tasks", () => {
 	const tasks = canvasTasks(canvas(text("a", "- [ ] a 📅 2026-12-10\n- [ ] b ⏳ 2026-12-05\n- [x] c 📅 2026-12-01\n- [ ] d")));
-	assert.deepEqual(countTasks(tasks), { open: 3, done: 1, wake: null });
+	assert.deepEqual(countTasks(tasks), { open: 3, done: 1, wake: null, doneAt: null });
 });
 
 test("count: a canvas wakes on its earliest start date, only when every open task has one", () => {
@@ -119,4 +119,9 @@ test("done dates in the editor: one line ticked or unticked", () => {
 	assert.equal(doneEdit("- [ ] a", "- [-] a", today), null, "cancelled");
 	assert.equal(doneEdit("- [ ] a", "- [ ] ab", today), null, "just typing");
 	assert.equal(doneEdit("- [x] a ✅ 2026-12-01", "- [X] a ✅ 2026-12-01", today), null);
+});
+
+test("count: the latest done date among the ticked tasks", () => {
+	const tasks = canvasTasks(canvas(text("a", "- [x] a ✅ 2026-12-01\n- [x] b ✅ 2026-12-10\n- [-] c ✅ 2026-12-20\n- [x] d")));
+	assert.equal(countTasks(tasks).doneAt, "2026-12-10", "cancelled tasks don't count");
 });
