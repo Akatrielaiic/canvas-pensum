@@ -99,7 +99,7 @@ export function insertInSection(content: string, section: string, line: string, 
 	return head + lines.join("\n");
 }
 
-/** A reminder: a task that can't start before `day` (the Tasks plugin's 🛫 start date). */
+/** A reminder: a task that can't start before `day` (🛫, the start date in the Tasks plugin's format). */
 export const reminderLine = (text: string, day: string) => `- [ ] ${text.trim()} 🛫 ${day}`;
 
 /** A start date (🛫) on a task line: "2027-11-10", or null. */

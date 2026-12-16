@@ -14,20 +14,22 @@ import {
 	TFile,
 	addIcon,
 	debounce,
+	editorInfoField,
 	moment,
 	normalizePath,
 	prepareFuzzySearch,
 	setIcon,
 	setTooltip,
 } from "obsidian";
+import { EditorView } from "@codemirror/view";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
 import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, withStart } from "./capture.ts";
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
-import { type CanvasCache, scanCanvases, scanVault } from "./scanner.ts";
+import { type CanvasCache, type NoteCache, type Stamps, scanCanvases, scanVault } from "./scanner.ts";
+import { stampCanvas, stampText } from "./canvas-tasks.ts";
 import { installCanvasCards } from "./canvas-card.ts";
 import { ADD_KEY, DEFAULT_SETTINGS, MOVE_KEY, type CanvasPensumSettings, CanvasPensumSettingTab } from "./settings.ts";
 import { DONE_ID, INBOX_ID, type Home, type Layout, type SyncOptions, type SyncResult, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, subtrees, syncDesk, zonesOrbitInbox } from "./sync.ts";
-import { TASKS_CACHE_EVENT, getTasksPlugin } from "./tasks-plugin.ts";
 import { type GlideNode, glide, motionHooks, settle } from "./motion.ts";
 import { computeZones } from "./zones.ts";
 
@@ -176,11 +178,23 @@ export default class CanvasPensumPlugin extends Plugin {
 	private syncSoon = debounce(() => this.sync(false), 1000, true);
 	/** Tasks read from other canvases, by modification time. */
 	private canvasCache: CanvasCache = new Map();
+	/** Tasks read from notes, by modification time. */
+	private noteCache: NoteCache = new Map();
+	/**
+	 * Up to 0.18 cards were coloured red/orange by due date. Those colours are taken back once,
+	 * at the first sync, so they don't stay as if picked by hand.
+	 */
+	private clearDueColors = false;
 	/** Pensatorium views already watched for cards being drawn (see `watchDesk`). */
 	private watched = new WeakSet<HTMLElement>();
 
 	async onload() {
-		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+		const saved = ((await this.loadData()) ?? {}) as Partial<CanvasPensumSettings> & { colorByDue?: boolean };
+		if ("colorByDue" in saved) {
+			this.clearDueColors = saved.colorByDue !== false;
+			delete saved.colorByDue;
+		}
+		this.settings = { ...DEFAULT_SETTINGS, ...saved };
 		this.addSettingTab(new CanvasPensumSettingTab(this.app, this));
 		const reduced = (this.app.workspace.containerEl.ownerDocument.defaultView ?? window).matchMedia?.("(prefers-reduced-motion: reduce)");
 		motionHooks.enabled = (canvas) => this.settings.animate && !reduced?.matches && !!canvas.canvasEl?.isShown();
@@ -211,6 +225,20 @@ export default class CanvasPensumPlugin extends Plugin {
 			// Inside the editor, notes and canvas cards alike. No default key: bind one in Hotkeys.
 			editorCallback: (editor) => this.remindLine(editor),
 		});
+		// Alt+R while writing, in every editor (notes, canvas cards): the same, without a hotkey to set.
+		// By the physical key, so it works whatever Alt+R types on the keyboard (® on a Mac).
+		this.registerEditorExtension(
+			EditorView.domEventHandlers({
+				keydown: (evt, view) => {
+					if (!this.settings.remindKey || evt.code !== "KeyR" || !evt.altKey || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.isComposing) return false;
+					const editor = view.state.field(editorInfoField, false)?.editor ?? this.app.workspace.activeEditor?.editor;
+					if (!editor) return false;
+					evt.preventDefault();
+					void this.remindLine(editor);
+					return true;
+				},
+			}),
+		);
 		this.addCommand({ id: "add-guide", name: "Add the guide card", callback: () => this.addGuide() });
 		this.addCommand({ id: "new-zone", name: "New zone", callback: () => this.newZone() });
 		this.addCommand({ id: "arrange-zones", name: "Arrange zones around Inbox", callback: () => this.arrangeZones() });
@@ -304,11 +332,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			}
 			this.registerEvent(this.app.metadataCache.on("changed", autoSync));
 			this.registerEvent(this.app.vault.on("delete", autoSync));
-			// The Tasks plugin re-indexes slightly after the metadata cache; follow its own signal too.
-			this.registerEvent(
-				events.on(TASKS_CACHE_EVENT, autoSync),
-			);
-			// Due-date colours change at midnight even if no file does.
+			// Cards in Later come back on their day, even if no file changes.
 			this.registerInterval(window.setInterval(autoSync, 60 * 60 * 1000));
 			this.registerEvent(
 				this.app.vault.on("modify", (file) => {
@@ -716,13 +740,11 @@ export default class CanvasPensumPlugin extends Plugin {
 		const desk = await this.getDesk(manual);
 		if (!desk) return null;
 
-		const notes = scanVault(this.app, this.settings);
-		if (!notes) {
-			// Tasks is still indexing; its cache-update event will trigger the sync when it is done.
-			if (manual) new Notice("Pensatorium: the Tasks plugin is still indexing, cards will appear in a moment.");
-			return desk;
-		}
-		if (this.settings.includeCanvases) notes.push(...(await scanCanvases(this.app, this.settings, desk.path, this.canvasCache)));
+		const today = moment().format("YYYY-MM-DD");
+		const stamps: Stamps | undefined = this.settings.doneDate ? new Map() : undefined;
+		const notes = await scanVault(this.app, this.settings, this.noteCache, stamps, today);
+		if (this.settings.includeCanvases) notes.push(...(await scanCanvases(this.app, this.settings, desk.path, this.canvasCache, stamps, today)));
+		if (stamps?.size) await this.writeDoneDates(stamps);
 		for (const [path, until] of this.capturing) {
 			const note = notes.find((n) => n.path === path);
 			if ((note && note.open > 0) || Date.now() > until) this.capturing.delete(path);
@@ -740,8 +762,8 @@ export default class CanvasPensumPlugin extends Plugin {
 				inheritZoneColor: this.settings.inheritZoneColor,
 				onComplete: this.settings.onComplete,
 				doneColor: "4",
-				later: this.settings.laterZone ? { label: "🛫 Later", today: moment().format("YYYY-MM-DD") } : undefined,
-				today: this.settings.colorByDue && getTasksPlugin(this.app) ? moment().format("YYYY-MM-DD") : undefined,
+				later: this.settings.laterZone ? { label: "🛫 Later", today } : undefined,
+				formerColors: this.clearDueColors ? ["1", "2"] : undefined,
 				exists: (p) => this.app.vault.getAbstractFileByPath(p) instanceof TFile,
 				section: this.taskSection(),
 			});
@@ -752,6 +774,10 @@ export default class CanvasPensumPlugin extends Plugin {
 			return result.changed ? result.data : null;
 		});
 		if (!result) return desk;
+		if (this.clearDueColors) {
+			this.clearDueColors = false;
+			await this.saveData(this.settings); // without the old setting: done once
+		}
 		if (result.homes) this.homes = result.homes;
 
 		this.watchDesk();
@@ -876,9 +902,21 @@ export default class CanvasPensumPlugin extends Plugin {
 		return file instanceof TFile && file.extension === "md" ? file : null;
 	}
 
-	private taskLine(): Promise<string> {
-		const tasksApi = getTasksPlugin(this.app)?.apiV1;
-		return tasksApi ? tasksApi.createTaskLineModal() : promptTaskLine(this.app);
+	/**
+	 * Done dates (✅ 2026-12-16) on tasks just ticked, taken off tasks just reopened. A task
+	 * changed again in the meantime is left as it is.
+	 */
+	private async writeDoneDates(stamps: Stamps) {
+		for (const [path, list] of stamps) {
+			const file = this.app.vault.getAbstractFileByPath(path);
+			if (!(file instanceof TFile)) continue;
+			try {
+				if (file.extension === "canvas") await this.app.vault.process(file, (raw) => stampCanvas(raw, list, serializeCanvas) ?? raw);
+				else await this.app.vault.process(file, (text) => stampText(text, list));
+			} catch (e) {
+				console.error("Canvas Pensum: could not write the done date", path, e);
+			}
+		}
 	}
 
 	/**
@@ -1009,10 +1047,10 @@ export default class CanvasPensumPlugin extends Plugin {
 		return false;
 	}
 
-	/** Quick capture: Tasks' own editor when available, a one-line prompt otherwise. */
+	/** Quick capture: a one-line prompt, into the capture note. */
 	private async addTask() {
 		try {
-			const line = await this.taskLine();
+			const line = await promptTaskLine(this.app);
 			if (!line?.trim()) return;
 
 			const path = normalizePath(this.settings.captureNote.replace(/(\.md)?$/, ".md"));
@@ -1260,7 +1298,7 @@ function promptZone(app: App): Promise<{ label: string; color?: string } | null>
 		});
 		new Setting(modal.contentEl)
 			.setName("Colour")
-			.setDesc("Cards in the zone take its colour. Red, orange and green are also used for due dates and done.")
+			.setDesc("Cards in the zone take its colour. Green is also used for done.")
 			.addDropdown((d) => d.addOptions(ZONE_COLOURS).onChange((v) => (color = v)));
 		new Setting(modal.contentEl).addButton((b) => b.setButtonText("Add zone").setCta().onClick(submit));
 		modal.onClose = () =>

@@ -66,15 +66,11 @@ Canvas Pensum sets no global hotkeys of its own. Its keys live on the canvas: **
 
 To add tasks from anywhere in Obsidian, press *Use ⇧⌘A everywhere* in the settings (recommended), or bind any key to *Add task to a note* in Settings → Hotkeys.
 
-### With the Tasks plugin
+### Done dates
 
-If the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin is installed, the Pensatorium uses it automatically; there is nothing to configure.
+A task you tick gets the day it was done at its end, `✅ 2026-12-16`; untick it and the date goes. It works wherever you tick it (a note, a card, another canvas), in the notes and canvases the Pensatorium reads, a couple of seconds later (with *Sync automatically* on). Turn it off with *Done date* in the settings.
 
-- What counts as a task, and as done, is decided by Tasks: its global filter and custom statuses apply.
-- Cards turn red when a task in the note is overdue and orange when one is due or scheduled today. A colour you pick yourself is left alone, except red, orange and green, which the plugin manages.
-- **Add task** opens the Tasks editor (dates, priority, recurrence) and saves the task to your capture note (`Inbox.md` by default), which then shows up on the Pensatorium.
-
-Without Tasks, the Pensatorium works on plain checkboxes and **Add task** is a one-line prompt.
+No other plugin is needed. Dates are written as the [Tasks](https://github.com/obsidian-tasks-group/obsidian-tasks) plugin writes them (`🛫`, `✅`), so they stay readable by it if you use it; Canvas Pensum doesn't rely on it.
 
 ### Zones
 
@@ -93,18 +89,18 @@ A zone is a named group on the Pensatorium (`Today`, `This week`, `Waiting`…).
   - On a new Pensatorium the zones are in the map from the start: every new zone, Done included, is joined to the Inbox.
   - On an existing one nothing moves until you run **Arrange zones around Inbox**, which joins every zone to the Inbox. Zones not joined by arrows stay where you put them.
 - Cards and zones glide to their new place (about 0.2 s) instead of jumping, with their arrows attached. Turn it off with *Animate moves* in the settings; it is off when your system asks for reduced motion.
-- Give a zone a colour and its cards take it. Done (green) and due-date colours win over the zone's; a colour you set on a card by hand is kept, unless it matches a zone colour.
+- Give a zone a colour and its cards take it. Done (green) wins over the zone's colour; a colour you set on a card by hand is kept, unless it matches a zone colour.
 
 ### Later: reminders for the future
 
-A note whose open tasks **all** have a start date still to come (the Tasks plugin's `🛫 2027-11-10`) has nothing to do now: its card waits in the **🛫 Later** zone, from wherever it was, sorted by the day it comes back, soonest first. On that day (checked when the Pensatorium opens and every hour) it goes back to the Inbox.
+A note whose open tasks **all** have a start date still to come (`🛫 2027-11-10`, as the Tasks plugin writes it) has nothing to do now: its card waits in the **🛫 Later** zone, from wherever it was, sorted by the day it comes back, soonest first. On that day (checked when the Pensatorium opens and every hour) it goes back to the Inbox.
 
 - Add a task without a start date to the note and its card comes back to the Inbox at once; tick it and, with only future tasks left, the card goes back to Later. With nothing open, it goes to Done as usual.
 - **Remind me…** in a card's menu (or the command, which asks for the note; type a new name to create one) asks what and from when, and writes `- [ ] what 🛫 day` in the note's task section. *From when* takes a date (`2027-11-10`), a delay (`+3d`, `+2w`, `+1m`; `g` and `s` work too) or a month, in English or Italian, with an optional day (`novembre`, `10 nov`).
-- **Remind me: this task** (command) works while you write, in a note or in a card: the task the cursor is on gets its `🛫` date, asked for in a small box that takes the same dates. On a task that has one already, the box offers to change it, and left empty takes it away. A line that isn't a task yet becomes one. It has no key of its own: give it one in *Settings → Hotkeys* (for instance Alt+R).
+- **Remind me: this task** (command) works while you write, in a note or in a card: the task the cursor is on gets its `🛫` date, asked for in a small box that takes the same dates. On a task that has one already, the box offers to change it, and left empty takes it away. A line that isn't a task yet becomes one. **Alt+R** does the same while you write (the key, whatever character it types); turn it off with *Alt+R for a reminder* in the settings and give the command a key of your own in *Settings → Hotkeys*.
 - A reminder belongs to a note: a note with several reminders comes back on the earliest. For reminders on their own, give each one its own note.
 - Later is kept in order, so cards dragged around inside it go back to their place. A card dragged out of it stays where you put it until the next change in its note.
-- Turn it off with *Later zone* in the settings. For notes it needs the Tasks plugin, which reads the dates; tasks in the text cards of other canvases work without it.
+- Turn it off with *Later zone* in the settings.
 
 With *Write zone to note property* enabled, the label of the group a card sits in is written to the note as `pensum-zone: Today`, so your layout can be queried from Bases, Dataview or search.
 

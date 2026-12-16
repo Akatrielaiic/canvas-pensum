@@ -38,8 +38,6 @@ export interface TaskNote {
 	path: string;
 	open: number;
 	done: number;
-	/** Earliest due/scheduled day among the open tasks, as YYYY-MM-DD. */
-	due?: string | null;
 	/** When every open task has a start date (🛫): the earliest, as YYYY-MM-DD. */
 	wake?: string | null;
 }
@@ -50,10 +48,8 @@ export interface SyncOptions extends Layout {
 	/** What happens to a card when its note has no open tasks left. */
 	onComplete: "mark" | "move" | "remove";
 	doneColor: string; // canvas preset "1".."6" or a hex color
-	/** Today as YYYY-MM-DD. When set, open cards are coloured by their due date. */
-	today?: string;
-	overdueColor?: string;
-	todayColor?: string;
+	/** Colours the plugin used to give (red and orange for due dates, up to 0.18): taken back. */
+	formerColors?: string[];
 	/**
 	 * The Later zone: notes whose open tasks all start after `today` wait there, sorted by that
 	 * day, and go back to the Inbox when it comes. Off when not set.
@@ -260,18 +256,14 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 		else delete node.subpath;
 	}
 
-	// 6. Colours: done > overdue/today > zone colour. A colour the user picked is left alone.
-	const overdueColor = opts.overdueColor ?? "1";
-	const todayColor = opts.todayColor ?? "2";
+	// 6. Colours: done > zone colour. A colour the user picked is left alone.
 	const groups = groupsBySize(data);
-	const ours = new Set<unknown>([undefined, opts.doneColor]);
-	if (opts.today) ours.add(overdueColor).add(todayColor);
+	const ours = new Set<unknown>([undefined, opts.doneColor, ...(opts.formerColors ?? [])]);
 	if (opts.inheritZoneColor) for (const g of groups) ours.add(g.color);
 	for (const node of ourCards()) {
 		const note = open.get(node.file);
 		let want: string | undefined;
 		if (!note) want = opts.doneColor;
-		else if (opts.today && note.due && note.due <= opts.today) want = note.due < opts.today ? overdueColor : todayColor;
 		else if (opts.inheritZoneColor) want = zoneOf(node, groups)?.color;
 		if (node.color === want || !ours.has(node.color)) continue;
 		if (!note) result.completed.push(node.file);

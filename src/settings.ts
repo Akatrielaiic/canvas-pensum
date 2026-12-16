@@ -1,7 +1,6 @@
 import { type App, PluginSettingTab, Setting } from "obsidian";
 import type CanvasPensumPlugin from "./main.ts";
 import { commandKeys, keyText } from "./help.ts";
-import { getTasksPlugin } from "./tasks-plugin.ts";
 
 /** The canvas keys of "Add task to a note" and "Move to zone". */
 export const ADD_KEY = ["Mod", "Shift", "A"];
@@ -22,7 +21,10 @@ export interface CanvasPensumSettings {
 	/** Cards and zones glide to their new place instead of jumping. */
 	animate: boolean;
 	inheritZoneColor: boolean;
-	colorByDue: boolean;
+	/** A task ticked gets its done date (✅ 2026-12-16); reopened, loses it. */
+	doneDate: boolean;
+	/** Alt+R, while writing: "Remind me: this task". */
+	remindKey: boolean;
 	canvasKeys: boolean;
 	captureNote: string;
 	/** A heading like "## Tasks": new tasks go under it, and cards show only that section. Empty: top of the note. */
@@ -48,7 +50,8 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	growZones: true,
 	animate: true,
 	inheritZoneColor: true,
-	colorByDue: true,
+	doneDate: true,
+	remindKey: true,
 	canvasKeys: true,
 	captureNote: "Inbox.md",
 	taskSection: "## Tasks",
@@ -195,7 +198,7 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Later zone")
 			.setDesc(
-				"A note whose open tasks all have a start date (🛫) still to come waits in the 🛫 Later zone, soonest first, and comes back to the Inbox on that day. “Remind me…” writes such a task. For notes it needs the Tasks plugin; tasks in other canvases work without it.",
+				"A note whose open tasks all have a start date (🛫) still to come waits in the 🛫 Later zone, soonest first, and comes back to the Inbox on that day. “Remind me…” writes such a task.",
 			)
 			.addToggle((t) =>
 				t.setValue(s.laterZone).onChange(async (v) => {
@@ -249,20 +252,21 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Tasks plugin")
-			.setHeading()
-			.setDesc(
-				getTasksPlugin(this.app)
-					? "Detected. The Pensatorium follows its global filter, custom statuses and dates, and “Add task” opens its task editor."
-					: "Not installed. The Pensatorium works with plain checkboxes; install Tasks for due dates, custom statuses and its task editor.",
+			.setName("Done date")
+			.setDesc("A task you tick gets the day, like ✅ 2026-12-16; untick it and the date goes. In the notes and canvases the Pensatorium reads.")
+			.addToggle((t) =>
+				t.setValue(s.doneDate).onChange(async (v) => {
+					s.doneDate = v;
+					await save();
+				}),
 			);
 
 		new Setting(containerEl)
-			.setName("Colour cards by due date")
-			.setDesc("Red when a task in the note is overdue, orange when due or scheduled today. Needs the Tasks plugin.")
+			.setName("Alt+R for a reminder")
+			.setDesc("While writing a task, in a note or a card, Alt+R gives it a start date (🛫), like the “Remind me: this task” command. Off: give the command a key of your own in Hotkeys.")
 			.addToggle((t) =>
-				t.setValue(s.colorByDue).onChange(async (v) => {
-					s.colorByDue = v;
+				t.setValue(s.remindKey).onChange(async (v) => {
+					s.remindKey = v;
 					await save();
 				}),
 			);

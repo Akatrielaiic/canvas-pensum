@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { serializeCanvas } from "../src/canvas.ts";
-import { canvasHasTag, canvasTasks, countTasks, toggleInCanvas, toggleInText } from "../src/canvas-tasks.ts";
+import { canvasHasTag, canvasTasks, countTasks, doneStamps, stampCanvas, stampText, textTasks, toggleInCanvas, toggleInText } from "../src/canvas-tasks.ts";
 
 const text = (id: string, body: string, x = 0, y = 0) => ({ id, type: "text", text: body, x, y, width: 200, height: 100 });
 const canvas = (...nodes: object[]) => serializeCanvas({ nodes: nodes as never, edges: [] });
@@ -37,9 +37,9 @@ test("numbered, nested and quoted tasks count; code blocks and plain brackets do
 	);
 });
 
-test("count: open, done and the earliest due or scheduled day of the open tasks", () => {
+test("count: open and done tasks", () => {
 	const tasks = canvasTasks(canvas(text("a", "- [ ] a 📅 2026-12-10\n- [ ] b ⏳ 2026-12-05\n- [x] c 📅 2026-12-01\n- [ ] d")));
-	assert.deepEqual(countTasks(tasks), { open: 3, done: 1, due: "2026-12-05", wake: null });
+	assert.deepEqual(countTasks(tasks), { open: 3, done: 1, wake: null });
 });
 
 test("count: a canvas wakes on its earliest start date, only when every open task has one", () => {
@@ -79,4 +79,31 @@ test("ticking in the canvas file keeps everything else", () => {
 	assert.equal(data.nodes[1].text, "- [x] two");
 	assert.equal(data.extra, 1);
 	assert.equal(toggleInCanvas(raw, { ...two, nodeId: "gone" }, true, serializeCanvas), null);
+});
+
+test("done dates: a task just ticked gets today, one just reopened loses its date", () => {
+	const today = "2026-12-16";
+	const before = "# Note\n- [ ] call Anna\n- [ ] write ^b1\n- [x] old ✅ 2026-12-01\n- [ ] same\n- [ ] same";
+	// Ticked: call Anna, write, one of the two "same"; reopened: old. A line added above shifts them.
+	const after = "# Note\nnew line\n- [x] call Anna\n- [X] write ^b1\n- [ ] old ✅ 2026-12-01\n- [x] same\n- [ ] same";
+	const stamps = doneStamps(textTasks(before), textTasks(after), today);
+	assert.equal(
+		stampText(after, stamps),
+		"# Note\nnew line\n- [x] call Anna ✅ 2026-12-16\n- [X] write ✅ 2026-12-16 ^b1\n- [ ] old\n- [x] same ✅ 2026-12-16\n- [ ] same",
+	);
+	const stamped = stampText(after, stamps);
+	assert.deepEqual(doneStamps(textTasks(after), textTasks(stamped), today), [], "writing the dates changes nothing more");
+	assert.deepEqual(doneStamps([], textTasks("- [x] new and done"), today), [], "a task never seen open is left alone");
+	assert.deepEqual(doneStamps(textTasks("- [ ] gone"), textTasks("- [-] gone"), today), [], "cancelled: no date");
+	assert.equal(stampText("- [x] edited meanwhile", stamps), "- [x] edited meanwhile");
+	const crlf = "- [x] a\r\n- [ ] b";
+	assert.equal(stampText(crlf, doneStamps(textTasks("- [ ] a\r\n- [ ] b"), textTasks(crlf), today)), "- [x] a ✅ 2026-12-16\r\n- [ ] b", "Windows line ends kept");
+});
+
+test("done dates in a canvas's text cards", () => {
+	const raw = canvas(text("a", "- [ ] one\n- [ ] two"));
+	const ticked = canvas(text("a", "- [x] one\n- [ ] two"));
+	const stamps = doneStamps(canvasTasks(raw), canvasTasks(ticked), "2026-12-16");
+	const out = stampCanvas(ticked, stamps, (d) => JSON.stringify(d));
+	assert.equal(canvasTasks(out!)[0].text, "one ✅ 2026-12-16");
 });

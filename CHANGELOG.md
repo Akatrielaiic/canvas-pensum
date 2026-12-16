@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- **No more Tasks plugin.** Canvas Pensum reads tasks and their dates itself and doesn't use Tasks any more, even when installed. Dates keep Tasks' format (`🛫`, `✅`), so the two stay compatible.
+- **Done date.** A task you tick gets `✅` and the day; untick it and the date goes. Wherever you tick it, in the notes and canvases the Pensatorium reads. Setting *Done date*, on by default.
+- **Alt+R** while writing a task: *Remind me: this task*. Setting *Alt+R for a reminder*, on by default.
+- Removed: cards coloured red/orange by due date, and the Tasks editor in *Add task* (now a one-line box). Red and orange cards coloured by earlier versions go back to their zone colour once.
+
 ## 0.18.1
 
 - **Remind me: this task**, a command for while you write (in a note or in a card): the task under the cursor gets a `🛫` start date, from a small box that takes the same dates as *Remind me…*. Again on the same task: change the date, or empty the box to take it away. A line that isn't a task becomes one. Bind it to a key in *Settings → Hotkeys*.
