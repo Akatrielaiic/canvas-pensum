@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath } from "../src/capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, withStart } from "../src/capture.ts";
 
 const task = "- [ ] call back";
 
@@ -115,4 +115,17 @@ test("reminders: when they come back, as typed", () => {
 	for (const [typed, day] of cases) assert.equal(parseWhen(typed, today), day, typed);
 	assert.equal(parseWhen("+1m", "2027-01-31"), "2027-02-28", "the end of a shorter month");
 	assert.equal(reminderLine(" call Anna ", "2027-11-10"), "- [ ] call Anna 🛫 2027-11-10");
+});
+
+test("reminders: a start date set on, changed on, or taken off one line", () => {
+	assert.equal(withStart("- [ ] call Anna", "2027-11-10"), "- [ ] call Anna 🛫 2027-11-10");
+	assert.equal(withStart("- [ ] call Anna 🛫 2027-03-01 📅 2027-12-01", "2027-11-10"), "- [ ] call Anna 📅 2027-12-01 🛫 2027-11-10");
+	assert.equal(withStart("- [ ] call Anna 🛫 2027-03-01", null), "- [ ] call Anna");
+	assert.equal(withStart("- [ ] call Anna ^a1b2", "2027-11-10"), "- [ ] call Anna 🛫 2027-11-10 ^a1b2");
+	assert.equal(withStart("\t- item", "2027-11-10"), "\t- [ ] item 🛫 2027-11-10", "a list item becomes a task");
+	assert.equal(withStart("1. item", "2027-11-10"), "1. [ ] item 🛫 2027-11-10");
+	assert.equal(withStart("text", "2027-11-10"), "- [ ] text 🛫 2027-11-10", "plain text too");
+	assert.equal(withStart("> - [x] quoted", "2027-11-10"), "> - [x] quoted 🛫 2027-11-10");
+	assert.equal(startOf("- [ ] a 🛫 2027-11-10"), "2027-11-10");
+	assert.equal(startOf("- [ ] a"), null);
 });

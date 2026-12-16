@@ -21,7 +21,7 @@ import {
 	setTooltip,
 } from "obsidian";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath } from "./capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, withStart } from "./capture.ts";
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
 import { type CanvasCache, scanCanvases, scanVault } from "./scanner.ts";
 import { installCanvasCards } from "./canvas-card.ts";
@@ -203,6 +203,13 @@ export default class CanvasPensumPlugin extends Plugin {
 			name: "Remind me…",
 			icon: "plane-takeoff",
 			callback: () => new NotePicker(this.app, this.selectedNote(), (pick) => this.remindIn(pick)).open(),
+		});
+		this.addCommand({
+			id: "remind-me-task",
+			name: "Remind me: this task",
+			icon: "plane-takeoff",
+			// Inside the editor, notes and canvas cards alike. No default key: bind one in Hotkeys.
+			editorCallback: (editor) => this.remindLine(editor),
 		});
 		this.addCommand({ id: "add-guide", name: "Add the guide card", callback: () => this.addGuide() });
 		this.addCommand({ id: "new-zone", name: "New zone", callback: () => this.newZone() });
@@ -885,6 +892,28 @@ export default class CanvasPensumPlugin extends Plugin {
 		new NotePicker(this.app, this.selectedNote(), (pick) => this.captureTo(pick, onDesk)).open();
 	}
 
+	/**
+	 * The task the cursor is on gets a start date (🛫), asked for in a small box; one it has
+	 * already is offered to change, and an empty box takes it away. A line that isn't a task
+	 * becomes one.
+	 */
+	private async remindLine(editor: Editor) {
+		const cursor = editor.getCursor();
+		const line = editor.getLine(cursor.line);
+		const day = await promptWhen(this.app, startOf(line));
+		if (day === undefined) return;
+		const now = editor.getLine(cursor.line);
+		if (now !== line) return; // the line changed meanwhile
+		const next = withStart(line, day);
+		editor.setLine(cursor.line, next);
+		// Where it was in the text, shifted by a "- [ ] " added in front, and never past the date:
+		// typing goes on in the task, not after its date.
+		const added = withStart(line, null).length - line.replace(/\s*🛫️?\s*\d{4}-\d{2}-\d{2}/u, "").length;
+		const date = next.indexOf(" 🛫");
+		editor.setCursor({ line: cursor.line, ch: Math.min(cursor.ch + added, date >= 0 ? date : next.length) });
+		editor.focus();
+	}
+
 	/** A reminder in a note (a name creates it): a task with a start date, asked for in a box. */
 	private async remindIn(pick: TFile | string) {
 		const name = typeof pick === "string" ? pick : pick.basename;
@@ -1080,6 +1109,53 @@ function promptReminder(app: App, name: string): Promise<string> {
 			const d = day();
 			resolve(submitted && text.trim() && d ? reminderLine(text, d) : "");
 		};
+		modal.open();
+	});
+}
+
+const WHEN_HINT = "2027-11-10, +3d, +2w, +1m, novembre, 10 nov…";
+
+/**
+ * From when a task starts. Resolves to the day, to null to take the date away (the box left
+ * empty), or to undefined when cancelled.
+ */
+function promptWhen(app: App, current: string | null): Promise<string | null | undefined> {
+	return new Promise((resolve) => {
+		const modal = new Modal(app);
+		let when = current ?? "";
+		let result: string | null | undefined;
+		const day = () => parseWhen(when, moment().format("YYYY-MM-DD"));
+		const describe = () => {
+			const d = day();
+			if (d) return moment(d).format("dddd D MMMM YYYY");
+			if (!when.trim()) return current ? "Empty: the date is taken away" : WHEN_HINT;
+			return "Not a day to come";
+		};
+		const submit = () => {
+			const d = day();
+			if (d) result = d;
+			else if (!when.trim() && current) result = null;
+			else return;
+			modal.close();
+		};
+		modal.titleEl.setText(current ? "Reminder: change the day" : "Reminder");
+		const setting = new Setting(modal.contentEl).setName("From").setDesc(describe());
+		setting.addText((t) => {
+			t.setPlaceholder("+1w").setValue(when);
+			t.inputEl.addClass("pensum-task-input");
+			t.onChange((v) => {
+				when = v;
+				setting.setDesc(describe());
+			});
+			t.inputEl.addEventListener("keydown", (e) => {
+				if (e.key === "Enter" && !e.isComposing) {
+					e.preventDefault();
+					submit();
+				}
+			});
+			window.setTimeout(() => t.inputEl.select());
+		});
+		modal.onClose = () => resolve(result);
 		modal.open();
 	});
 }

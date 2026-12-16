@@ -101,6 +101,7 @@ A note whose open tasks **all** have a start date still to come (the Tasks plugi
 
 - Add a task without a start date to the note and its card comes back to the Inbox at once; tick it and, with only future tasks left, the card goes back to Later. With nothing open, it goes to Done as usual.
 - **Remind me…** in a card's menu (or the command, which asks for the note; type a new name to create one) asks what and from when, and writes `- [ ] what 🛫 day` in the note's task section. *From when* takes a date (`2027-11-10`), a delay (`+3d`, `+2w`, `+1m`; `g` and `s` work too) or a month, in English or Italian, with an optional day (`novembre`, `10 nov`).
+- **Remind me: this task** (command) works while you write, in a note or in a card: the task the cursor is on gets its `🛫` date, asked for in a small box that takes the same dates. On a task that has one already, the box offers to change it, and left empty takes it away. A line that isn't a task yet becomes one. It has no key of its own: give it one in *Settings → Hotkeys* (for instance Alt+R).
 - A reminder belongs to a note: a note with several reminders comes back on the earliest. For reminders on their own, give each one its own note.
 - Later is kept in order, so cards dragged around inside it go back to their place. A card dragged out of it stays where you put it until the next change in its note.
 - Turn it off with *Later zone* in the settings. For notes it needs the Tasks plugin, which reads the dates; tasks in the text cards of other canvases work without it.

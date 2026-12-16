@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- **Remind me: this task**, a command for while you write (in a note or in a card): the task under the cursor gets a `🛫` start date, from a small box that takes the same dates as *Remind me…*. Again on the same task: change the date, or empty the box to take it away. A line that isn't a task becomes one. Bind it to a key in *Settings → Hotkeys*.
+
 ## 0.18.0
 
 - **Later zone (🛫).** A note whose open tasks all start on a day still to come (Tasks' `🛫` start date) waits in the new **🛫 Later** zone, sorted by that day, and comes back to the Inbox when it arrives. A note with something to do now leaves Later at once; one left with only future tasks goes back, from any zone.

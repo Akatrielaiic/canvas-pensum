@@ -102,6 +102,26 @@ export function insertInSection(content: string, section: string, line: string, 
 /** A reminder: a task that can't start before `day` (the Tasks plugin's 🛫 start date). */
 export const reminderLine = (text: string, day: string) => `- [ ] ${text.trim()} 🛫 ${day}`;
 
+/** A start date (🛫) on a task line: "2027-11-10", or null. */
+export const startOf = (line: string) => line.match(/🛫️?\s*(\d{4}-\d{2}-\d{2})/u)?.[1] ?? null;
+
+/**
+ * A line of a note with its start date (🛫) set to `day`, or taken away when `day` is null. A
+ * line that isn't a task becomes one: "- item" → "- [ ] item", "text" → "- [ ] text". The date
+ * goes at the end, before a block id ("^abc") if there is one.
+ */
+export function withStart(line: string, day: string | null): string {
+	let out = line.replace(/\s*🛫️?\s*\d{4}-\d{2}-\d{2}/u, "");
+	if (!/^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[.\]/.test(out)) {
+		const list = out.match(/^(\s*(?:>\s*)*)(?:([-*+]|\d+[.)])\s+)?(.*)$/) as RegExpMatchArray;
+		out = `${list[1]}${list[2] ?? "-"} [ ] ${list[3]}`;
+	}
+	if (!day) return out;
+	const id = out.match(/\s+\^[\w-]+\s*$/)?.[0] ?? "";
+	const body = out.slice(0, out.length - id.length).replace(/\s+$/, "");
+	return `${body} 🛫 ${day}${id}`;
+}
+
 const MONTHS = [
 	["gen", "jan"],
 	["feb"],
