@@ -25,6 +25,8 @@ export interface CanvasPensumSettings {
 	doneDate: boolean;
 	/** Alt+R, while writing: "Remind me: this task". */
 	remindKey: boolean;
+	/** Alt+M, while writing: "Send to note…". */
+	sendKey: boolean;
 	canvasKeys: boolean;
 	captureNote: string;
 	/** A heading like "## Tasks": new tasks go under it, and cards show only that section. Empty: top of the note. */
@@ -52,8 +54,9 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	inheritZoneColor: true,
 	doneDate: true,
 	remindKey: true,
+	sendKey: true,
 	canvasKeys: true,
-	captureNote: "Inbox.md",
+	captureNote: "Scratch.md",
 	taskSection: "## Tasks",
 	captureDate: true,
 	captureDateFormat: "YYYY-MM-DD",
@@ -208,8 +211,8 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("Capture note")
-			.setDesc("Where the plain “Add task” command writes new tasks. Created on first use. “Add task to a note” asks for the note each time.")
+			.setName("Scratch note")
+			.setDesc("A note for jotting things down before they become tasks in their notes: Alt+M (“Send to note…”) sends a line there. A new Pensatorium shows it beside the guide; “Add the scratch note card” puts it on the desk. It never gets a task card of its own, and “Add task to the scratch note” writes in it.")
 			.addText((t) =>
 				t.setValue(s.captureNote).onChange(async (v) => {
 					s.captureNote = v.trim() || DEFAULT_SETTINGS.captureNote;
@@ -257,6 +260,16 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 			.addToggle((t) =>
 				t.setValue(s.doneDate).onChange(async (v) => {
 					s.doneDate = v;
+					await save();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Alt+M to send to a note")
+			.setDesc("While writing, in a note or a card (your scratch note, say), Alt+M sends the line under the cursor, or the selected lines, to a note you pick, as tasks in its task section, and takes them away from where they were. Like the “Send to note…” command. Off: give the command a key of your own in Hotkeys.")
+			.addToggle((t) =>
+				t.setValue(s.sendKey).onChange(async (v) => {
+					s.sendKey = v;
 					await save();
 				}),
 			);

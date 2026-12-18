@@ -30,7 +30,13 @@ Every note that has open tasks (`- [ ]`) lands as a card on one infinite canvas,
   ```
 
   A second task on the same day joins that heading. The heading and its date format can be changed or turned off in the settings.
-- **Add task** writes to one fixed capture note (`Inbox.md` by default), for things to sort later.
+- **Add task to the scratch note** writes to your scratch note (below), for things to sort later.
+
+### A scratch note, and Send to note
+
+Jot things down in the **scratch note** (`Scratch.md` by default; set your own in the settings) before they become tasks: a new Pensatorium shows it to the left of the guide, and *Add the scratch note card* puts it on any desk. It never gets a task card of its own, and is never moved or coloured.
+
+Then sort it: with the cursor on a line, or several lines selected, press **Alt+M** (*Send to note…*), pick a note (or type a new name) and the lines go there as tasks, in its task section under today's date, like *Add task to a note*, and leave the scratch note. A note linked in the lines (`call about the quote [[Acme]]`) is offered first, and the link to it is dropped; a `🛫` date stays. It works in any note or card, not only the scratch note. Turn the key off with *Alt+M to send to a note* in the settings.
 - Or write `- [ ]` straight in a card: cards are the notes themselves.
 
 ### A section for tasks

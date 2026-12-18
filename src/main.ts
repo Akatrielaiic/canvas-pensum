@@ -24,7 +24,7 @@ import {
 import { ChangeSet, EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, tasksInSection, withStart } from "./capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, sentLines, startOf, tasksInSection, withStart } from "./capture.ts";
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
 import { type CanvasCache, type NoteCache, type Stamps, readNote, readsNote, scanCanvases, scanVault } from "./scanner.ts";
 import { doneEdit, stampCanvas, stampText } from "./canvas-tasks.ts";
@@ -58,6 +58,7 @@ const PENSATORIUM_SVG =
 	'<path d="M1.8 22.15h20.4"/><path d="m9 15.8 2.16 2.16 4.08-4.32"/></g>';
 
 const GUIDE_ID = "pensum-guide";
+const SCRATCH_ID = "pensum-scratch";
 
 /** The card that explains the Pensatorium, put on a new one. Plain text: the user can edit or delete it. */
 function guideText(addTask: string, moveToZone: string): string {
@@ -204,7 +205,8 @@ export default class CanvasPensumPlugin extends Plugin {
 		this.addRibbonIcon(PENSATORIUM_ICON, "Open Pensatorium", () => this.openDesk());
 		this.addCommand({ id: "open-desk", name: "Open Pensatorium", icon: PENSATORIUM_ICON, callback: () => this.openDesk() });
 		this.addCommand({ id: "sync-desk", name: "Sync Pensatorium now", callback: () => this.sync(true) });
-		this.addCommand({ id: "add-task", name: "Add task", callback: () => this.addTask() });
+		this.addCommand({ id: "add-task", name: "Add task to the scratch note", callback: () => this.addTask() });
+		this.addCommand({ id: "add-scratch", name: "Add the scratch note card", callback: () => this.addScratch() });
 		this.addCommand({
 			id: "add-task-to-note",
 			name: "Add task to a note",
@@ -264,16 +266,28 @@ export default class CanvasPensumPlugin extends Plugin {
 				if (this.settings.doneDate && file instanceof TFile) void this.stampNow(file);
 			}),
 		);
+		this.addCommand({
+			id: "send-to-note",
+			name: "Send to note…",
+			icon: "send",
+			// The line under the cursor, or the selected lines. Alt+M while writing (below).
+			editorCallback: (editor, ctx) => this.sendToNote(editor, ctx.file ?? null),
+		});
 		// Alt+R while writing, in every editor (notes, canvas cards): the same, without a hotkey to set.
 		// By the physical key, so it works whatever Alt+R types on the keyboard (® on a Mac).
 		this.registerEditorExtension(
 			EditorView.domEventHandlers({
 				keydown: (evt, view) => {
-					if (!this.settings.remindKey || evt.code !== "KeyR" || !evt.altKey || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.isComposing) return false;
-					const editor = view.state.field(editorInfoField, false)?.editor ?? this.app.workspace.activeEditor?.editor;
+					if (!evt.altKey || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.isComposing) return false;
+					const remind = evt.code === "KeyR" && this.settings.remindKey;
+					const send = evt.code === "KeyM" && this.settings.sendKey;
+					if (!remind && !send) return false;
+					const info = view.state.field(editorInfoField, false);
+					const editor = info?.editor ?? this.app.workspace.activeEditor?.editor;
 					if (!editor) return false;
 					evt.preventDefault();
-					void this.remindLine(editor);
+					if (remind) void this.remindLine(editor);
+					else void this.sendToNote(editor, info?.file ?? this.app.workspace.activeEditor?.file ?? null);
 					return true;
 				},
 			}),
@@ -354,6 +368,11 @@ export default class CanvasPensumPlugin extends Plugin {
 
 		// Wait for the layout: before that, the cache fires "changed" for every file in the vault.
 		this.app.workspace.onLayoutReady(() => {
+			// Up to 0.21 the capture note was Inbox.md by default; never used, it becomes the scratch note.
+			if (this.settings.captureNote === "Inbox.md" && !this.app.vault.getAbstractFileByPath("Inbox.md")) {
+				this.settings.captureNote = DEFAULT_SETTINGS.captureNote;
+				void this.saveSettings();
+			}
 			this.addCanvasButton();
 			// Canvases on the Pensatorium show their tasks below their picture.
 			const restore = installCanvasCards(this.app, {
@@ -530,8 +549,11 @@ export default class CanvasPensumPlugin extends Plugin {
 		if (existing instanceof TFile) return existing;
 		if (!create) return null;
 		await this.ensureFolderOf(path);
-		// A new Pensatorium starts with a card that explains it.
-		return this.app.vault.create(path, serializeCanvas({ nodes: [this.guideNode({ nodes: [], edges: [] })], edges: [] }));
+		// A new Pensatorium starts with a card that explains it, and the scratch note beside it.
+		const data: CanvasData = { nodes: [this.guideNode({ nodes: [], edges: [] })], edges: [] };
+		const scratch = await this.scratchNode(data);
+		if (scratch) data.nodes.push(scratch);
+		return this.app.vault.create(path, serializeCanvas(data));
 	}
 
 	private async openDesk() {
@@ -571,6 +593,52 @@ export default class CanvasPensumPlugin extends Plugin {
 			width,
 			height,
 		};
+	}
+
+	private scratchPath(): string {
+		return normalizePath(this.settings.captureNote.replace(/(\.md)?$/, ".md"));
+	}
+
+	/** The scratch note's card (the note made if missing), to the left of everything; null if it can't be. */
+	private async scratchNode(data: CanvasData): Promise<CanvasNode | null> {
+		const path = this.scratchPath();
+		if (!(this.app.vault.getAbstractFileByPath(path) instanceof TFile)) {
+			await this.ensureFolderOf(path);
+			await this.app.vault.create(path, "");
+		}
+		const nodes = data.nodes;
+		const { cardWidth: width, cardHeight } = this.layout();
+		const height = cardHeight * 1.5;
+		return {
+			id: SCRATCH_ID,
+			type: "file",
+			file: path,
+			x: (nodes.length ? Math.min(...nodes.map((n) => n.x)) : 0) - width - 160,
+			y: nodes.length ? Math.min(...nodes.map((n) => n.y)) : 0,
+			width,
+			height,
+		};
+	}
+
+	private async addScratch() {
+		try {
+			const desk = await this.getDesk(true);
+			if (!desk) return;
+			const path = this.scratchPath();
+			let node: CanvasNode | null = null;
+			const live = this.liveCanvas(desk.path);
+			const current = live ? live.getData() : parseCanvas(await this.app.vault.read(desk));
+			if (!current.nodes.some((n) => n.type === "file" && n.file === path)) node = await this.scratchNode(current);
+			if (node) {
+				const add = node;
+				await this.editDesk(desk, (data) => (data.nodes.some((n) => n.type === "file" && n.file === path) ? null : { ...data, nodes: [...data.nodes, add] }));
+			}
+			const card = this.liveCanvas(desk.path)?.nodes && [...this.liveCanvas(desk.path)!.nodes!.values()].find((n) => n.file?.path === path);
+			const box = card?.getBBox?.();
+			if (box) this.liveCanvas(desk.path)?.zoomToBbox?.(box);
+		} catch (e) {
+			fail("add the scratch note card", e);
+		}
 	}
 
 	private async addGuide() {
@@ -807,6 +875,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				inheritZoneColor: this.settings.inheritZoneColor,
 				onComplete: this.settings.onComplete,
 				doneColor: "4",
+				scratch: this.scratchPath(),
 				later: this.settings.laterZone ? { label: "🛫 Later", today, color: "5" } : undefined, // cyan, like the plane
 				formerColors: this.clearDueColors ? ["1", "2"] : undefined,
 				exists: (p) => this.app.vault.getAbstractFileByPath(p) instanceof TFile,
@@ -1029,24 +1098,8 @@ export default class CanvasPensumPlugin extends Plugin {
 			const name = typeof pick === "string" ? pick : pick.basename;
 			const line = given ?? (onDesk ? "- [ ] " : await promptTaskLine(this.app, `Task for ${name}`));
 			if (!line) return;
-			const heading = this.settings.captureDate ? `### [[${moment().format(this.settings.captureDateFormat || "YYYY-MM-DD")}]]` : null;
-			const section = parseSection(this.settings.taskSection) ? this.settings.taskSection : null;
-			const place = (text: string) =>
-				section ? insertInSection(text, section, line, heading) : heading ? insertUnderHeading(text, heading, line) : insertAtTop(text, line);
-
-			let file = typeof pick === "string" ? null : pick;
-			if (typeof pick === "string") {
-				const path = normalizePath(notePath(pick, this.app.fileManager.getNewFileParent("").path));
-				if (!path) return;
-				const existing = this.app.vault.getAbstractFileByPath(path);
-				if (existing instanceof TFile) file = existing;
-				else {
-					await this.ensureFolderOf(path);
-					file = await this.app.vault.create(path, "");
-				}
-			}
+			const file = await this.writeToNote(pick, line);
 			if (!file) return;
-			await this.app.vault.process(file, place);
 
 			if (!onDesk) {
 				new Notice(`Task added to ${file.basename}`);
@@ -1059,6 +1112,79 @@ export default class CanvasPensumPlugin extends Plugin {
 			if (!(await this.writeInCard(file.path))) new Notice(`Empty task added to ${file.basename}: open its card to write it.`);
 		} catch (e) {
 			fail("add the task", e);
+		}
+	}
+
+	/**
+	 * Writes task lines in a note (a name creates it): in its task section, under today's heading
+	 * when the settings ask for it, or at the top. The note, or null if the name can't be one.
+	 */
+	private async writeToNote(pick: TFile | string, lines: string): Promise<TFile | null> {
+		const heading = this.settings.captureDate ? `### [[${moment().format(this.settings.captureDateFormat || "YYYY-MM-DD")}]]` : null;
+		const section = parseSection(this.settings.taskSection) ? this.settings.taskSection : null;
+		const place = (text: string) =>
+			section ? insertInSection(text, section, lines, heading) : heading ? insertUnderHeading(text, heading, lines) : insertAtTop(text, lines);
+		let file = typeof pick === "string" ? null : pick;
+		if (typeof pick === "string") {
+			const path = normalizePath(notePath(pick, this.app.fileManager.getNewFileParent("").path));
+			if (!path) return null;
+			const existing = this.app.vault.getAbstractFileByPath(path);
+			if (existing instanceof TFile) file = existing;
+			else {
+				await this.ensureFolderOf(path);
+				file = await this.app.vault.create(path, "");
+			}
+		}
+		if (!file) return null;
+		await this.app.vault.process(file, place);
+		return file;
+	}
+
+	/**
+	 * Send to note: the line under the cursor, or the selected lines, go to a note as tasks (in its
+	 * task section, like *Add task to a note*) and leave the text they were in, a scratch note or a
+	 * card. A note linked in the lines is offered first; links to the note they go to are dropped.
+	 */
+	private async sendToNote(editor: Editor, source: TFile | null) {
+		const from = editor.getCursor("from");
+		const to = editor.getCursor("to");
+		const first = from.line;
+		const last = to.line > first && to.ch === 0 ? to.line - 1 : to.line;
+		const original: string[] = [];
+		for (let i = first; i <= last; i++) original.push(editor.getLine(i));
+		if (!original.some((l) => l.trim())) return;
+
+		const link = original.join("\n").match(/\[\[([^\]|#^]+)/)?.[1]?.trim();
+		const linked = link ? this.app.metadataCache.getFirstLinkpathDest(link, source?.path ?? "") : null;
+		const preferred = linked?.extension === "md" && linked !== source ? linked : null;
+		const pick = await new Promise<TFile | string | null>((resolve) => {
+			const picker = new NotePicker(this.app, preferred, resolve, "Send to… pick a note, or type a new name");
+			// A suggestion is chosen after the modal closes: give it the chance first.
+			picker.onClose = () => window.setTimeout(() => resolve(null), 0);
+			picker.open();
+		});
+		if (!pick || pick === source) return;
+
+		try {
+			const isTarget = (l: string) => {
+				if (typeof pick === "string") return l === pick || l === pick.split("/").pop();
+				return this.app.metadataCache.getFirstLinkpathDest(l, source?.path ?? "") === pick;
+			};
+			const lines = sentLines(original, isTarget);
+			const file = await this.writeToNote(pick, lines.join("\n"));
+			if (!file) return;
+			// Out of the text they came from, unless it changed meanwhile.
+			const unchanged = original.every((l, i) => editor.getLine(first + i) === l);
+			if (unchanged) {
+				const end = last + 1 < editor.lineCount() ? { line: last + 1, ch: 0 } : { line: last, ch: editor.getLine(last).length };
+				const start = last + 1 >= editor.lineCount() && first > 0 ? { line: first - 1, ch: editor.getLine(first - 1).length } : { line: first, ch: 0 };
+				editor.replaceRange("", start, end);
+			}
+			const n = lines.length;
+			new Notice(`${n === 1 ? "Task" : `${n} tasks`} sent to ${file.basename}${unchanged ? "" : " (the lines changed meanwhile: they were left where they were too)"}`);
+			await this.sync(false);
+		} catch (e) {
+			fail("send the lines", e);
 		}
 	}
 
@@ -1108,13 +1234,13 @@ export default class CanvasPensumPlugin extends Plugin {
 		return false;
 	}
 
-	/** Quick capture: a one-line prompt, into the capture note. */
+	/** Quick capture: a one-line prompt, into the scratch note. */
 	private async addTask() {
 		try {
 			const line = await promptTaskLine(this.app);
 			if (!line?.trim()) return;
 
-			const path = normalizePath(this.settings.captureNote.replace(/(\.md)?$/, ".md"));
+			const path = this.scratchPath();
 			const existing = this.app.vault.getAbstractFileByPath(path);
 			if (existing instanceof TFile) {
 				await this.app.vault.process(existing, (text) => (text.trim() ? text.replace(/\n*$/, "\n") : "") + line + "\n");
@@ -1244,9 +1370,9 @@ function promptWhen(app: App, current: string | null): Promise<string | null | u
 
 /** Pick a note, or type a new name and press Enter to create it. A string means "create". */
 class NotePicker extends SuggestModal<TFile | string> {
-	constructor(app: App, private preferred: TFile | null, private onPick: (note: TFile | string) => void) {
+	constructor(app: App, private preferred: TFile | null, private onPick: (note: TFile | string) => void, placeholder = "Add task to… pick a note, or type a new name") {
 		super(app);
-		this.setPlaceholder("Add task to… pick a note, or type a new name");
+		this.setPlaceholder(placeholder);
 		this.emptyStateText = "Type a name to create a note";
 	}
 	getSuggestions(query: string): (TFile | string)[] {

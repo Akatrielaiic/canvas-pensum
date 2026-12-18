@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, startOf, tasksInSection, withStart } from "../src/capture.ts";
+import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, sentLines, startOf, tasksInSection, withStart } from "../src/capture.ts";
 
 const task = "- [ ] call back";
 
@@ -144,4 +144,12 @@ test("a card shows the task section only when every task is in it", () => {
 	assert.equal(tasksInSection(headings, [7, 11], section), false, "one after the section");
 	assert.equal(tasksInSection(headings.slice(0, 2), [3], section), false, "no section");
 	assert.equal(tasksInSection(headings.slice(0, 4), [7, 40], section), true, "the section runs to the end");
+});
+
+test("lines sent to a note become tasks, without links to that note", () => {
+	const isRossi = (link: string) => link === "Cliente Rossi";
+	assert.deepEqual(
+		sentLines(["\tcall for the quote [[Cliente Rossi]]", "", "\t\t- detail", "\t- [ ] already a task 🛫 2027-11-10", "\tsee [[Cliente Rossi|Mario]] and [[Other]]"], isRossi),
+		["- [ ] call for the quote", "\t- [ ] detail", "- [ ] already a task 🛫 2027-11-10", "- [ ] see Mario and [[Other]]"],
+	);
 });

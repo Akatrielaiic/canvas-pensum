@@ -59,6 +59,8 @@ export interface SyncOptions extends Layout {
 	 * day, and go back to the Inbox when it comes. Off when not set.
 	 */
 	later?: { label: string; today: string; color?: string };
+	/** The scratch note (path): it gets no task card, and a card of it already there is never touched. */
+	scratch?: string;
 	/** Cards take the colour of the zone they sit in. */
 	inheritZoneColor?: boolean;
 	/** Zones wrap their cards (and the cards those point to), and overlaps are pushed apart. */
@@ -105,9 +107,11 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 	const result: SyncResult = { data, changed: false, added: [], completed: [], reopened: [], removed: [] };
 	const exists = opts.exists ?? (() => true);
 	const newId = opts.newId ?? (() => MANAGED_PREFIX + randomId());
+	// The scratch note is never a task card: no card of its own, and one already there is left alone.
+	notes = opts.scratch ? notes.filter((n) => n.path !== opts.scratch) : notes;
 	const open = new Map(notes.filter((n) => n.open > 0).map((n) => [n.path, n]));
 	const ourCards = () =>
-		data.nodes.filter((n) => n.type === "file" && n.file && n.id.startsWith(MANAGED_PREFIX)) as (CanvasNode & {
+		data.nodes.filter((n) => n.type === "file" && n.file && n.file !== opts.scratch && n.id.startsWith(MANAGED_PREFIX)) as (CanvasNode & {
 			file: string;
 		})[];
 

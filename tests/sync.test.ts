@@ -500,3 +500,14 @@ test("done: the note finished last comes first", () => {
 	assert.deepEqual(order, ["c.md", "b.md", "a.md"]);
 	assert.equal(syncDesk(done.data, finished, move).changed, false, "a second sync changes nothing");
 });
+
+test("the scratch note gets no task card, and its card is never moved or coloured", () => {
+	const o = { ...move, scratch: "Scratch.md" };
+	const none = syncDesk(empty(), [note("Scratch.md"), note("a.md")], o);
+	assert.ok(!none.data.nodes.some((n) => n.file === "Scratch.md"), "no card of its own");
+	// A card of it made by an earlier version (a task card, with our prefix) stays as it is.
+	none.data.nodes.push({ id: "st-old", type: "file", file: "Scratch.md", x: -900, y: 0, width: 400, height: 400 });
+	const kept = syncDesk(none.data, [note("Scratch.md", 0, 2), note("a.md")], o);
+	const card = kept.data.nodes.find((n) => n.file === "Scratch.md")!;
+	assert.deepEqual([card.x, card.y, card.color], [-900, 0, undefined], "not filed in Done, not coloured");
+});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+
+- **Send to note…** (**Alt+M** while writing): the line under the cursor, or the selected lines, go to a note you pick as tasks, in its task section under today's date, and leave the text they were in. A note linked in the lines is offered first, and the link to it is dropped; `🛫` dates stay. Setting *Alt+M to send to a note*.
+- **Scratch note**: the capture note becomes a scratch note (`Scratch.md` by default), for jotting things down before they become tasks. A new Pensatorium shows it beside the guide; *Add the scratch note card* adds it to any desk. It never gets a task card, and a card of it is never moved or coloured. *Add task* is now *Add task to the scratch note*. An `Inbox.md` capture note never used becomes `Scratch.md`.
+
 ## 0.21.0
 
 - **Done is sorted**: the note finished last comes first (its latest `✅` date, then its last change, for notes finished the same day). Notes finished before done dates existed go last. Cards dragged around inside Done go back to their place.

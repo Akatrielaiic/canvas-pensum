@@ -197,3 +197,21 @@ export function tasksInSection(headings: { level: number; heading: string; line:
 	const end = headings.slice(at + 1).find((h) => h.level <= section.level)?.line ?? Infinity;
 	return taskLines.every((line) => line > start && line < end);
 }
+
+/**
+ * Lines sent from a scratch note to another note, as tasks: empty lines dropped, the common
+ * indentation removed (nested items keep theirs), each line made a task (its 🛫 date kept), and
+ * links to the note they go to (`isTarget`) taken out, an alias kept as text.
+ */
+export function sentLines(lines: string[], isTarget: (link: string) => boolean): string[] {
+	const kept = lines.filter((l) => l.trim());
+	const indent = Math.min(...kept.map((l) => l.match(/^[ \t]*/)![0].length));
+	return kept.map((l) => {
+		const text = l
+			.slice(indent)
+			.replace(/\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|([^\]]*))?\]\]/g, (all, link: string, alias?: string) => (isTarget(link.trim()) ? (alias ?? "") : all))
+			.replace(/[ \t]{2,}/g, " ")
+			.replace(/[ \t]+$/, "");
+		return withStart(text, startOf(text));
+	});
+}
