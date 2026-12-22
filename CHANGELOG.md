@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+- **Days in the Done zone**: 30 days after a note is finished, its card leaves the Pensatorium. The note is never touched; reopened, it comes back to the Inbox. Cards joined by arrows stay. Change the days in the settings, or 0 to keep every card.
+- **Postpone…** in a card's menu (also with several cards selected, and as a command): every open task of the note starts on the day you give, or later, so the card goes to Later until then.
+- **Repeating tasks**: a task with `🔁 every month` that you tick gets the next one on the line above, with its new `🛫` day, so the note waits in Later. Set it in the new *Repeat* field of the task and reminder boxes, in English or Italian.
+- Faster with many cards in Done (about 15 times with 1000), and syncs now run one at a time.
+
 ## 0.22.0
 
 - **Send to note…** (**Alt+M** while writing): the line under the cursor, or the selected lines, go to a note you pick as tasks, in its task section under today's date, and leave the text they were in. A note linked in the lines is offered first, and the link to it is dropped; `🛫` dates stay. Setting *Alt+M to send to a note*.

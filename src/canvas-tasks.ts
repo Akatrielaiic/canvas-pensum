@@ -5,6 +5,8 @@
 // text or dates, and doesn't read canvases). In a canvas only text cards count: a note card's
 // tasks belong to the note, which is on the Pensatorium itself.
 
+import { startOf, withStart } from "./capture.ts";
+import { nextTask } from "./repeat.ts";
 import type { CanvasData, CanvasNode } from "./zone-engine.ts";
 
 export interface CanvasTask {
@@ -152,7 +154,8 @@ export function doneStamps(before: CanvasTask[], after: CanvasTask[], today: str
 
 /**
  * A text with done dates written: added at the end of the task (before a block id), or taken
- * away. A stamp whose task is no longer on its line (the text changed meanwhile) is skipped.
+ * away. A repeating task (🔁) just ticked gets the next one on the line above, unless it is there
+ * already. A stamp whose task is no longer on its line (the text changed meanwhile) is skipped.
  */
 export function stampText(content: string, stamps: DoneStamp[]): string {
 	const lines = content.split("\n");
@@ -166,6 +169,8 @@ export function stampText(content: string, stamps: DoneStamp[]): string {
 		if (day) {
 			const id = out.match(/\s+\^[\w-]+\s*$/)?.[0] ?? "";
 			out = out.slice(0, out.length - id.length).replace(/\s+$/, "") + ` ✅ ${day}` + id;
+			const next = nextTask(line, day);
+			if (next && !content.split(/\r?\n/).includes(next)) out = next + cr + "\n" + out;
 		}
 		lines[task.line] = out + cr;
 	}
@@ -190,6 +195,18 @@ export function doneEdit(before: string, after: string, today: string): { from: 
 	}
 	if (TICKED.has(a[2]) && !DONE_MARKS.has(b[2]) && date) return { from: date.index, to: date.index + date[0].length, insert: "" };
 	return null;
+}
+
+/** A note with every open task starting (🛫) on `day` or later; those that start later already are left as they are. */
+export function postponeTasks(content: string, day: string): string {
+	const lines = content.split("\n");
+	for (const task of textTasks(content)) {
+		const start = startOf(task.text);
+		if (task.done || (start && start >= day)) continue;
+		const cr = lines[task.line].endsWith("\r") ? "\r" : "";
+		lines[task.line] = withStart(lines[task.line].slice(0, lines[task.line].length - cr.length), day) + cr;
+	}
+	return lines.join("\n");
 }
 
 /** The canvas file with done dates written in its text cards; null if nothing could be. */

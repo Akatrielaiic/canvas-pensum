@@ -21,13 +21,14 @@ import {
 	setIcon,
 	setTooltip,
 } from "obsidian";
-import { ChangeSet, EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type CanvasData, type CanvasNode, parseCanvas, serializeCanvas } from "./canvas.ts";
 import { insertAtTop, insertInSection, insertUnderHeading, notePath, parseSection, parseWhen, reminderLine, sectionSubpath, sentLines, startOf, tasksInSection, withStart } from "./capture.ts";
 import { type HelpRow, commandKeys, keyText, watchCanvasHelp } from "./help.ts";
 import { type CanvasCache, type NoteCache, type Stamps, readNote, readsNote, scanCanvases, scanVault } from "./scanner.ts";
-import { doneEdit, stampCanvas, stampText } from "./canvas-tasks.ts";
+import { postponeTasks, stampCanvas, stampText } from "./canvas-tasks.ts";
+import { doneFilter } from "./done-filter.ts";
+import { parseRepeat, repeatOf, withRepeat } from "./repeat.ts";
 import { installCanvasCards } from "./canvas-card.ts";
 import { ADD_KEY, DEFAULT_SETTINGS, MOVE_KEY, type CanvasPensumSettings, CanvasPensumSettingTab } from "./settings.ts";
 import { DONE_ID, INBOX_ID, LATER_ID, type Home, type Layout, type SyncOptions, type SyncResult, addMapZone, addZone, balanceZoneMaps, linkZonesTo, moveMapZone, moveToZone, subtrees, syncDesk, zonesOrbitInbox } from "./sync.ts";
@@ -232,34 +233,7 @@ export default class CanvasPensumPlugin extends Plugin {
 		// at once, one undo, and no "changed outside" merge. Elsewhere (reading view, a card on the
 		// Pensatorium, Pensum's canvas cards) the file is written first: the date follows right after.
 		this.registerEditorExtension(
-			EditorState.transactionFilter.of((tr) => {
-				if (!tr.docChanged || !this.settings.doneDate) return tr;
-				const today = moment().format("YYYY-MM-DD");
-				const edits: { from: number; to: number; insert: string }[] = [];
-				const lines = new Set<number>();
-				/** Lines just ticked (where they start and end, before the date): the cursor goes to their end. */
-				const ticked: { from: number; to: number }[] = [];
-				tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
-					if (inserted.lines > 1) return; // a tick changes one character, within one line
-					const before = tr.startState.doc.lineAt(fromA);
-					if (toA > before.to) return;
-					const after = tr.newDoc.lineAt(fromB);
-					if (lines.has(after.from)) return;
-					lines.add(after.from);
-					const e = doneEdit(before.text, after.text, today);
-					if (!e) return;
-					edits.push({ from: after.from + e.from, to: after.from + e.to, insert: e.insert });
-					if (e.insert) ticked.push({ from: after.from, to: after.to });
-				});
-				if (!edits.length) return tr;
-				const spec: TransactionSpec = { changes: edits, sequential: true };
-				// Ticked with the cursor on the line: it goes to the end, after the date, so Enter
-				// starts a new task instead of taking the date down with it.
-				const head = tr.newSelection.main;
-				const line = head.empty ? ticked.find((l) => head.head >= l.from && head.head <= l.to) : undefined;
-				if (line) spec.selection = EditorSelection.cursor(ChangeSet.of(edits, tr.newDoc.length).mapPos(line.to, 1));
-				return [tr, spec];
-			}),
+			doneFilter(() => (this.settings.doneDate ? moment().format("YYYY-MM-DD") : null)),
 		);
 		this.registerEvent(
 			this.app.vault.on("modify", (file) => {
@@ -292,6 +266,17 @@ export default class CanvasPensumPlugin extends Plugin {
 				},
 			}),
 		);
+		this.addCommand({
+			id: "postpone",
+			name: "Postpone the selected cards",
+			icon: "calendar-clock",
+			checkCallback: (checking) => {
+				const notes = this.settings.laterZone && this.deskIsActive() ? this.notesOf(this.selectedIds()) : [];
+				if (!notes.length) return false;
+				if (!checking) void this.postpone(notes);
+				return true;
+			},
+		});
 		this.addCommand({ id: "add-guide", name: "Add the guide card", callback: () => this.addGuide() });
 		this.addCommand({ id: "new-zone", name: "New zone", callback: () => this.newZone() });
 		this.addCommand({ id: "arrange-zones", name: "Arrange zones around Inbox", callback: () => this.arrangeZones() });
@@ -304,13 +289,22 @@ export default class CanvasPensumPlugin extends Plugin {
 		});
 
 		const events = this.app.workspace as unknown as CanvasMenuEvents;
-		const addMenuItem = (menu: Menu, ids: string[]) =>
+		const addMenuItem = (menu: Menu, ids: string[]) => {
 			menu.addItem((item) =>
 				item
 					.setTitle("Move to zone…")
 					.setIcon("folder-input")
 					.onClick(() => this.moveToZone(ids)),
 			);
+			const notes = this.notesOf(ids);
+			if (!notes.length || !this.settings.laterZone) return;
+			menu.addItem((item) =>
+				item
+					.setTitle("Postpone…")
+					.setIcon("calendar-clock")
+					.onClick(() => this.postpone(notes)),
+			);
+		};
 		this.registerEvent(
 			events.on("canvas:node-menu", (menu, node) => {
 				if (!node?.id || node.canvas !== this.liveCanvas(this.deskPath())) return;
@@ -848,8 +842,27 @@ export default class CanvasPensumPlugin extends Plugin {
 		}).open();
 	}
 
-	/** `manual` = triggered by the user: creates the desk if missing and reports what changed. */
-	async sync(manual: boolean): Promise<TFile | null> {
+	/** The last sync asked for, and the automatic one still waiting its turn, if any. */
+	private lastSync: Promise<unknown> = Promise.resolve();
+	private waitingSync: Promise<TFile | null> | null = null;
+
+	/**
+	 * `manual` = triggered by the user: creates the desk if missing and reports what changed.
+	 * One at a time: two at once would start from the same positions and undo each other. An
+	 * automatic sync that hasn't started yet serves everyone who asks for one meanwhile.
+	 */
+	sync(manual: boolean): Promise<TFile | null> {
+		if (!manual && this.waitingSync) return this.waitingSync;
+		const run: Promise<TFile | null> = this.lastSync.then(() => {
+			if (this.waitingSync === run) this.waitingSync = null;
+			return this.runSync(manual);
+		});
+		if (!manual) this.waitingSync = run;
+		this.lastSync = run.catch(() => undefined); // a failed one doesn't stop the next
+		return run;
+	}
+
+	private async runSync(manual: boolean): Promise<TFile | null> {
 		const desk = await this.getDesk(manual);
 		if (!desk) return null;
 
@@ -864,6 +877,7 @@ export default class CanvasPensumPlugin extends Plugin {
 			else if (note) note.open = 1;
 			else notes.push({ path, open: 1, done: 0 });
 		}
+		const keepFrom = moment().startOf("day").subtract(this.settings.doneDays, "days");
 		const run = (data: CanvasData) =>
 			syncDesk(data, notes, {
 				...this.layout(),
@@ -876,6 +890,7 @@ export default class CanvasPensumPlugin extends Plugin {
 				onComplete: this.settings.onComplete,
 				doneColor: "4",
 				scratch: this.scratchPath(),
+				clearDone: this.settings.doneDays > 0 ? { day: keepFrom.format("YYYY-MM-DD"), ms: keepFrom.valueOf() } : undefined,
 				later: this.settings.laterZone ? { label: "🛫 Later", today, color: "5" } : undefined, // cyan, like the plane
 				formerColors: this.clearDueColors ? ["1", "2"] : undefined,
 				exists: (p) => this.app.vault.getAbstractFileByPath(p) instanceof TFile,
@@ -1068,18 +1083,47 @@ export default class CanvasPensumPlugin extends Plugin {
 	private async remindLine(editor: Editor) {
 		const cursor = editor.getCursor();
 		const line = editor.getLine(cursor.line);
-		const day = await promptWhen(this.app, startOf(line));
-		if (day === undefined) return;
+		const had = { day: startOf(line), repeat: repeatOf(line) };
+		const when = await promptWhen(this.app, had.day ? "Reminder: change the day" : "Reminder", had);
+		if (!when || (!when.day && !when.repeat && !had.day && !had.repeat)) return;
 		const now = editor.getLine(cursor.line);
 		if (now !== line) return; // the line changed meanwhile
-		const next = withStart(line, day);
+		const next = withStart(when.repeat === had.repeat ? line : withRepeat(line, when.repeat), when.day);
 		editor.setLine(cursor.line, next);
 		// Where it was in the text, shifted by a "- [ ] " added in front, and never past the date:
 		// typing goes on in the task, not after its date.
 		const added = withStart(line, null).length - line.replace(/\s*🛫️?\s*\d{4}-\d{2}-\d{2}/u, "").length;
-		const date = next.indexOf(" 🛫");
-		editor.setCursor({ line: cursor.line, ch: Math.min(cursor.ch + added, date >= 0 ? date : next.length) });
+		const end = next.search(/ (?:🔁|🛫)/u);
+		editor.setCursor({ line: cursor.line, ch: Math.min(cursor.ch + added, end >= 0 ? end : next.length) });
 		editor.focus();
+	}
+
+	/** The notes shown by these cards of the Pensatorium, the scratch note aside. */
+	private notesOf(ids: string[]): TFile[] {
+		const nodes = this.liveCanvas(this.deskPath())?.nodes;
+		const files = ids.map((id) => nodes?.get(id)?.file);
+		return files.filter((f): f is TFile => f instanceof TFile && f.extension === "md" && f.path !== this.scratchPath());
+	}
+
+	/** Postpone: every open task of the notes starts on a day asked for, or later, so their cards go to Later. */
+	private async postpone(notes: TFile[]) {
+		const title = notes.length === 1 ? `Postpone ${notes[0].basename}` : `Postpone ${notes.length} notes`;
+		const day = (await promptWhen(this.app, title, { day: null, repeat: null }, true))?.day;
+		if (!day) return;
+		try {
+			let changed = 0;
+			for (const file of notes) {
+				await this.app.vault.process(file, (text) => {
+					const next = postponeTasks(text, day);
+					if (next !== text) changed++;
+					return next;
+				});
+			}
+			if (!changed) new Notice("No open tasks to postpone before that day.");
+			await this.sync(false);
+		} catch (e) {
+			fail("postpone", e);
+		}
 	}
 
 	/** A reminder in a note (a name creates it): a task with a start date, asked for in a box. */
@@ -1272,7 +1316,8 @@ export default class CanvasPensumPlugin extends Plugin {
 
 /**
  * A task typed in a one-line box, with an optional second field for a reminder: filled, the task
- * gets that start date (🛫, see parseWhen); left empty, nothing is added. With `remind`, the
+ * gets that start date (🛫, see parseWhen); left empty, nothing is added. A third, optional too,
+ * makes it repeat (🔁, see parseRepeat). With `remind`, the
  * date is required (*Remind me…*). "" if cancelled.
  */
 function promptTaskLine(app: App, title = "Add task", remind = false): Promise<string> {
@@ -1280,20 +1325,16 @@ function promptTaskLine(app: App, title = "Add task", remind = false): Promise<s
 		const modal = new Modal(app);
 		let text = "";
 		let when = "";
+		let often = "";
 		let submitted = false;
 		const day = () => parseWhen(when, moment().format("YYYY-MM-DD"));
 		const submit = () => {
 			if ((when.trim() || remind) && !day()) return; // a reminder that isn't a day to come: fix it first
+			if (often.trim() && !parseRepeat(often)) return;
 			submitted = true;
 			modal.close();
 		};
-		const enter = (input: HTMLInputElement) =>
-			input.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && !e.isComposing) {
-					e.preventDefault();
-					submit();
-				}
-			});
+		const enter = (input: HTMLInputElement) => onEnter(input, submit);
 		modal.titleEl.setText(title);
 		new Setting(modal.contentEl).setName("Task").addText((t) => {
 			t.inputEl.addClass("pensum-task-input");
@@ -1311,11 +1352,22 @@ function promptTaskLine(app: App, title = "Add task", remind = false): Promise<s
 			});
 			enter(t.inputEl);
 		});
+		const repeatSetting = new Setting(modal.contentEl).setName("Repeat").setDesc(REPEAT_HINT);
+		repeatSetting.addText((t) => {
+			t.onChange((v) => {
+				often = v;
+				const rule = parseRepeat(v);
+				repeatSetting.setDesc(rule ? `🔁 ${rule}` : v.trim() ? "Can't read this: try “every 2 weeks”" : REPEAT_HINT);
+			});
+			enter(t.inputEl);
+		});
 		new Setting(modal.contentEl).addButton((b) => b.setButtonText(remind ? "Remind me" : "Add").setCta().onClick(submit));
 		modal.onClose = () => {
 			const d = day();
 			if (!submitted || !text.trim()) return resolve("");
-			resolve(d ? reminderLine(text, d) : `- [ ] ${text.trim()}`);
+			const line = d ? reminderLine(text, d) : `- [ ] ${text.trim()}`;
+			const rule = parseRepeat(often);
+			resolve(rule ? withRepeat(line, rule) : line);
 		};
 		modal.open();
 	});
@@ -1323,48 +1375,72 @@ function promptTaskLine(app: App, title = "Add task", remind = false): Promise<s
 
 const WHEN_HINT = "2027-11-10, +3d, +2w, +1m, novembre, 10 nov…";
 
+const REPEAT_HINT = "Optional: every month, 2 weeks, every month on the 16th, ogni lunedì…";
+
+interface When {
+	/** From when: null for no date (one there is taken away). */
+	day: string | null;
+	/** How often it repeats (see parseRepeat); null for never. */
+	repeat: string | null;
+}
+
 /**
- * From when a task starts. Resolves to the day, to null to take the date away (the box left
- * empty), or to undefined when cancelled.
+ * From when a task starts, and how often it repeats, starting from what it has. With
+ * `dayOnly`, just the day, required (*Postpone…*). Undefined when cancelled.
  */
-function promptWhen(app: App, current: string | null): Promise<string | null | undefined> {
+function promptWhen(app: App, title: string, current: When, dayOnly = false): Promise<When | undefined> {
 	return new Promise((resolve) => {
 		const modal = new Modal(app);
-		let when = current ?? "";
-		let result: string | null | undefined;
-		const day = () => parseWhen(when, moment().format("YYYY-MM-DD"));
+		let when = current.day ?? "";
+		let often = current.repeat ?? "";
+		let result: When | undefined;
+		// What is there already is kept as it is, even a day gone by or a rule we can't read.
+		const day = () => (when.trim() === current.day ? current.day : parseWhen(when, moment().format("YYYY-MM-DD")));
+		const repeat = () => (often.trim() === current.repeat ? current.repeat : parseRepeat(often));
 		const describe = () => {
 			const d = day();
 			if (d) return moment(d).format("dddd D MMMM YYYY");
-			if (!when.trim()) return current ? "Empty: the date is taken away" : WHEN_HINT;
+			if (!when.trim()) return current.day ? "Empty: the date is taken away" : WHEN_HINT;
 			return "Not a day to come";
 		};
+		const describeRepeat = () => {
+			if (!often.trim()) return current.repeat ? "Empty: it no longer repeats" : REPEAT_HINT;
+			return repeat() ? `🔁 ${repeat()}` : "Can't read this: try “every 2 weeks”";
+		};
 		const submit = () => {
-			const d = day();
-			if (d) result = d;
-			else if (!when.trim() && current) result = null;
-			else return;
+			if (when.trim() ? !day() : dayOnly) return;
+			if (often.trim() && !repeat()) return;
+			result = { day: day(), repeat: repeat() };
 			modal.close();
 		};
-		modal.titleEl.setText(current ? "Reminder: change the day" : "Reminder");
-		const setting = new Setting(modal.contentEl).setName("From").setDesc(describe());
-		setting.addText((t) => {
-			t.setPlaceholder("+1w").setValue(when);
-			t.inputEl.addClass("pensum-task-input");
-			t.onChange((v) => {
-				when = v;
-				setting.setDesc(describe());
+		const field = (name: string, value: string, describe: () => string, set: (v: string) => void) => {
+			const setting = new Setting(modal.contentEl).setName(name).setDesc(describe());
+			let input: HTMLInputElement | undefined;
+			setting.addText((t) => {
+				input = t.setValue(value).inputEl;
+				t.onChange((v) => {
+					set(v);
+					setting.setDesc(describe());
+				});
+				onEnter(t.inputEl, submit);
 			});
-			t.inputEl.addEventListener("keydown", (e) => {
-				if (e.key === "Enter" && !e.isComposing) {
-					e.preventDefault();
-					submit();
-				}
-			});
-			window.setTimeout(() => t.inputEl.select());
-		});
+			return input;
+		};
+		modal.titleEl.setText(title);
+		const first = field("From", when, describe, (v) => (when = v));
+		if (!dayOnly) field("Repeat", often, describeRepeat, (v) => (often = v));
+		new Setting(modal.contentEl).addButton((b) => b.setButtonText("OK").setCta().onClick(submit));
+		window.setTimeout(() => first?.select());
 		modal.onClose = () => resolve(result);
 		modal.open();
+	});
+}
+
+function onEnter(input: HTMLInputElement, submit: () => void) {
+	input.addEventListener("keydown", (e) => {
+		if (e.key !== "Enter" || e.isComposing) return;
+		e.preventDefault();
+		submit();
 	});
 }
 

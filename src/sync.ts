@@ -19,6 +19,7 @@ import {
 	clone,
 	groupsBySize,
 	placeBlock,
+	placeBlocks,
 	randomId,
 	subtrees,
 	tidyZones,
@@ -54,6 +55,11 @@ export interface SyncOptions extends Layout {
 	doneColor: string; // canvas preset "1".."6" or a hex color
 	/** Colours the plugin used to give (red and orange for due dates, up to 0.18): taken back. */
 	formerColors?: string[];
+	/**
+	 * Cards leave the Done zone when their note was finished before this day and not changed since
+	 * this moment (the same day, in ms). Cards joined by arrows, and pinned ones, stay.
+	 */
+	clearDone?: { day: string; ms: number };
 	/**
 	 * The Later zone: notes whose open tasks all start after `today` wait there, sorted by that
 	 * day, and go back to the Inbox when it comes. Off when not set.
@@ -131,9 +137,13 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 	const sortZone = (zone: CanvasNode, roots: CanvasNode[], skip: (n: CanvasNode) => boolean) => {
 		const subtree = subtrees(data);
 		const blocks = roots.map((r) => subtree(r, skip));
-		const sorted = blocks.filter((b) => !blocks.some((o) => o !== b && o.includes(b[0])));
-		for (const b of sorted) for (const n of b) n.x += 1e7; // out of the way of each other
-		for (const b of sorted) put(b, zone);
+		// A card below two of them goes with the first.
+		const taken = new Set<CanvasNode>();
+		const sorted = blocks
+			.filter((b) => !blocks.some((o) => o !== b && o.includes(b[0])))
+			.map((b) => b.filter((n) => !taken.has(n) && taken.add(n)));
+		placeBlocks(data, sorted, zone, opts);
+		for (const b of sorted) for (const n of b) stay.set(n.id, { zone: zone.id });
 	};
 
 	const ensureGroup = (id: string, label: string, side: "below" | "right" | "under-done", color?: string): CanvasNode => {
@@ -269,6 +279,20 @@ export function syncDesk(input: CanvasData, notes: TaskNote[], opts: SyncOptions
 		const byPath = new Map(notes.map((n) => [n.path, n]));
 		const ours = (n: CanvasNode) => n.type === "file" && !!n.file && n.id.startsWith(MANAGED_PREFIX);
 		const finished = (n: CanvasNode) => ours(n) && !open.has(n.file as string);
+		const clear = opts.clearDone;
+		if (clear) {
+			const joined = new Set([...data.edges.flatMap((e) => [e.fromNode, e.toNode]), ...(opts.pinned ?? [])]);
+			const old = new Set<CanvasNode>(
+				ourCards().filter((n) => {
+					const note = byPath.get(n.file);
+					// Finished with no done date (cancelled, or the setting off): its last change tells.
+					if (!note?.mtime || note.mtime >= clear.ms || (note.doneAt && note.doneAt >= clear.day)) return false;
+					return finished(n) && !joined.has(n.id) && centreInside(n, doneZone);
+				}),
+			);
+			for (const n of old) result.removed.push(n.file as string);
+			if (old.size) data.nodes = data.nodes.filter((n) => !old.has(n));
+		}
 		const roots = ourCards()
 			.filter((n) => finished(n) && centreInside(n, doneZone))
 			.sort((a, b) => {

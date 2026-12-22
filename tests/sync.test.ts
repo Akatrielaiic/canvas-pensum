@@ -511,3 +511,26 @@ test("the scratch note gets no task card, and its card is never moved or coloure
 	const card = kept.data.nodes.find((n) => n.file === "Scratch.md")!;
 	assert.deepEqual([card.x, card.y, card.color], [-900, 0, undefined], "not filed in Done, not coloured");
 });
+
+test("done: old cards leave, not those joined by arrows, just closed, or of notes changed since", () => {
+	const day = (d: string) => ({ doneAt: d, mtime: Date.parse(d) });
+	const names = ["old.md", "new.md", "joined.md", "edited.md", "pinned.md"];
+	const start = syncDesk(empty(), names.map((p) => note(p)), move);
+	const id = (p: string) => start.data.nodes.find((n) => n.file === p)!.id;
+	start.data.nodes.push({ id: "mine", type: "text", text: "x", x: 9000, y: 0, width: 100, height: 100 });
+	start.data.edges.push({ id: "e", fromNode: id("joined.md"), toNode: "mine" });
+	const notes = [
+		{ ...note("old.md", 0, 1), ...day("2026-10-01") },
+		{ ...note("new.md", 0, 1), ...day("2026-12-20") },
+		{ ...note("joined.md", 0, 1), ...day("2026-10-01") },
+		{ ...note("edited.md", 0, 1), doneAt: "2026-10-01", mtime: Date.parse("2026-12-21") },
+		{ ...note("pinned.md", 0, 1), ...day("2026-10-01") },
+	];
+	const o = { ...move, pinned: [id("pinned.md")], clearDone: { day: "2026-11-22", ms: Date.parse("2026-11-22") } };
+	const done = syncDesk(start.data, notes, o);
+	assert.deepEqual(done.removed, ["old.md"]);
+	const again = syncDesk(done.data, notes, o);
+	assert.equal(again.changed, false, "it doesn't come back");
+	const reopened = syncDesk(done.data, [{ ...note("old.md"), mtime: 1 }, ...notes.slice(1)], o);
+	assert.deepEqual(reopened.added, ["old.md"], "reopened, it does");
+});

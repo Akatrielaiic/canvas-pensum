@@ -23,6 +23,8 @@ export interface CanvasPensumSettings {
 	inheritZoneColor: boolean;
 	/** A task ticked gets its done date (✅ 2026-12-16); reopened, loses it. */
 	doneDate: boolean;
+	/** Cards leave the Done zone after this many days. 0: never. */
+	doneDays: number;
 	/** Alt+R, while writing: "Remind me: this task". */
 	remindKey: boolean;
 	/** Alt+M, while writing: "Send to note…". */
@@ -53,6 +55,7 @@ export const DEFAULT_SETTINGS: CanvasPensumSettings = {
 	animate: true,
 	inheritZoneColor: true,
 	doneDate: true,
+	doneDays: 30,
 	remindKey: true,
 	sendKey: true,
 	canvasKeys: true,
@@ -199,6 +202,20 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Days in the Done zone")
+			.setDesc("After this many days a finished note's card leaves the Pensatorium. The note itself is never touched. Cards joined by arrows stay. 0: keep them all.")
+			.addText((t) => {
+				// When the field is left, not at every key: on the way to "30", "3" would clear cards.
+				t.setValue(String(s.doneDays)).inputEl.addEventListener("change", () => {
+					const v = t.getValue().trim();
+					const n = Number(v);
+					if (v && Number.isInteger(n) && n >= 0) s.doneDays = n;
+					t.setValue(String(s.doneDays));
+					void save();
+				});
+			});
+
+		new Setting(containerEl)
 			.setName("Later zone")
 			.setDesc(
 				"A note whose open tasks all have a start date (🛫) still to come waits in the 🛫 Later zone, soonest first, and comes back to the Inbox on that day. “Remind me…” writes such a task.",
@@ -256,7 +273,7 @@ export class CanvasPensumSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Done date")
-			.setDesc("A task you tick gets the day, like ✅ 2026-12-16; untick it and the date goes. In the notes and canvases the Pensatorium reads. Tip: bind Alt+Enter to Obsidian's own “Toggle checkbox status” (Settings → Hotkeys) to make and tick tasks from the keyboard.")
+			.setDesc("A task you tick gets the day, like ✅ 2026-12-16; untick it and the date goes. A repeating task (🔁 every month) also gets the next one, on the line above. In the notes and canvases the Pensatorium reads. Tip: bind Alt+Enter to Obsidian's own “Toggle checkbox status” (Settings → Hotkeys) to make and tick tasks from the keyboard.")
 			.addToggle((t) =>
 				t.setValue(s.doneDate).onChange(async (v) => {
 					s.doneDate = v;
