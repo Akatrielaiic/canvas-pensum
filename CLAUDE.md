@@ -43,7 +43,10 @@ npm run check:shared  # shared files still match Canvas Arbor's copies
 | `src/done-filter.ts` | CodeMirror only. The editor `transactionFilter` for done dates and the next repeating task. |
 | `src/canvas-tasks.ts` | Pure. Tasks in a text (`textTasks`) or a canvas's text cards; start dates (`wakeDay`); ticking one; done dates (`doneStamps`, `stampText`, `stampCanvas`). |
 | `src/canvas-card.ts` | A canvas's card on the Pensatorium: replaces Canvas's `canvas` embed factory (`app.embedRegistry.embedByExtension.canvas`) only when the embed's `sourcePath` is the desk, and shows Canvas's own picture plus the task list. Ticks go through the open canvas view (`node.setText`) if there is one, else `vault.process`. |
-| `src/main.ts` | Commands, events, canvas reading/writing, modals. |
+| `src/main.ts` | The plugin: commands, events, syncing, capture. |
+| `src/live-canvas.ts` | An open canvas: Obsidian's undocumented objects (`LiveCanvas`, `LiveNode`), `dataOf`, `applyLive`. |
+| `src/modals.ts` | Boxes that ask: task line, date and repeat, note picker, zone picker, new zone. |
+| `src/guide.ts` | The icon and the welcome card's text. |
 | `src/settings.ts` | Settings tab. |
 
 Pure files have no Obsidian imports and are covered by `tests/`. Put new logic there when possible: it is the only part that can be verified without Obsidian. Shared fixtures and checks (`opts`, `grow`, `move`, `note`, `contains`, `noOverlaps`) live in `tests/helpers.ts`; one test file per module. The zone engine's own rules are tested in Canvas Arbor (`tests/zone-engine.test.ts`, `tests/zone-map.test.ts`), which shares it: here, only what `syncDesk` makes of them. Don't add engine-only tests on both sides.

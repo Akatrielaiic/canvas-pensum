@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1
+
+- The code is split into smaller files. Nothing changes in use.
+
 ## 0.23.0
 
 - **Days in the Done zone**: 30 days after a note is finished, its card leaves the Pensatorium. The note is never touched; reopened, it comes back to the Inbox. Cards joined by arrows stay. Change the days in the settings, or 0 to keep every card.
